@@ -153,7 +153,7 @@ class Mac:
     def ax_find(self, bundle, query):
         if bundle != "com.google.Chrome":
             raise RuntimeError("Need one running app for this bundle ID")
-        self.refs, rows = {}, []
+        rows = []
         for role, name in [("AXHeading","Project demo"), ("AXTextField","Project name"), ("AXButton","Show preview"),
                            ("AXStaticText",self.preview)]:
             if name and (query == "*" or query.casefold() in (role+" "+name).casefold()):
@@ -169,7 +169,8 @@ class Mac:
             raise ValueError("Expired reference. Run ax_find again.")
         if name != wanted:
             raise ValueError("Wrong control role")
-        self.refs = {}
+        if wanted != "Project name":
+            self.refs = {}
 
     def ax_fill(self, ref, text):
         self.take(ref, "Project name")

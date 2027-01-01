@@ -17,10 +17,15 @@ def register(tool, run, approve):
     @tool(bundle=180, query=120)
     def ax_find(bundle, query):
         """Search focused window by label or AX role, * for all, actions for actionable controls. Chrome bundle com.google.Chrome."""
-        CACHE.clear()
+        # A search for the button must not forget the field found before it. Old refs still expire,
+        # and the helper checks role, name, page and window again before acting.
+        for ref in [r for r, (until, _) in CACHE.items() if time.monotonic() >= until]:
+            del CACHE[ref]
         snap = native(bundle=bundle, action="scan")
         hits = [t for t in snap["controls"] if query=="*" or (query=="actions" and t.get("supported")) or
                 query.casefold() in (t["role"]+" "+t["name"]).casefold()]
+        # Page contents before toolbar buttons, so a long list never cuts off what was asked about.
+        hits.sort(key=lambda t: not t.get("page"))
         rows = []
         for t in hits[:32]:
             ref = secrets.token_hex(5)
@@ -45,7 +50,9 @@ def register(tool, run, approve):
             approve("ax_"+action, details)
         except Exception as e:
             raise PermissionError("Action not approved") from e
-        CACHE.clear()
+        if action != "fill":
+            # Anything else may change what is on the page.
+            CACHE.clear()
         if time.monotonic() >= expires:
             raise ValueError("Expired during review")
         return native(bundle=t["bundle"], action=action, target=t, value=value)

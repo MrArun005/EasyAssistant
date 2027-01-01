@@ -46,9 +46,9 @@ class ControlChecks(unittest.TestCase):
     def test_inconclusive_scan(self):
         find = {"tool":"ax_find","arguments":{"bundle":"example","query":"Apply"}}
         press = {"tool":"ax_press","arguments":{"ref":"0123456789"}}
-        for result in [{"matches":[]},{"matches":[{"name":"Apply"}],"limited":True}]:
-            with patch.object(server,"invoke",side_effect=[{"matches":[{"ref":"0123456789"}]}, {}, result]), \
-                    patch.object(assistant,"model",side_effect=[find, press, find, {"answer":"Done"}, {"answer":"Done"}]):
+        for result, again in [({"matches":[]}, [find]), ({"matches":[{"name":"Apply"}],"limited":True}, [])]:
+            with patch.object(server,"invoke",side_effect=[{"matches":[{"ref":"0123456789"}]}, {}, result, result]), \
+                    patch.object(assistant,"model",side_effect=[find, press, *again, {"answer":"Done"}, {"answer":"Done"}]):
                 self.assertIn("unverified", assistant.ask("test"))
 
     def test_failure_reaches_mcp(self):

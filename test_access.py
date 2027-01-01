@@ -40,8 +40,16 @@ class AccessTests(TestCase):
     def test_rescan(self):
         ref = self.find("*")[0]["ref"]
         self.assertEqual(self.find("missing"),[])
-        with self.assertRaises(ValueError):
-            self.press(ref)
+        # Another search keeps it, but the helper still gets the full target to check before acting.
+        self.run.return_value = '{"status":"requested"}'
+        self.press(ref)
+        self.assertEqual(json.loads(self.run.call_args.kwargs["data"])["target"],self.target)
+        self.approve.assert_called_once()
+
+    def test_page_comes_before_toolbar(self):
+        rows = [dict(self.target,page="",name="Back"), dict(self.target,page="https://a.test/",name="Send")]
+        self.run.return_value = json.dumps({"controls":rows,"limited":False})
+        self.assertEqual([r["name"] for r in self.find("*")],["Send","Back"])
 
     def test_deny(self):
         self.approve.side_effect = RuntimeError("denied")
@@ -57,5 +65,5 @@ class AccessTests(TestCase):
     def test_unverified(self):
         steps = [{"tool":"ax_find","arguments":{"bundle":"com.google.Chrome","query":"details"}},
                  {"tool":"ax_press","arguments":{"ref":"0123456789"}},{"answer":"Success"}]
-        with patch.object(assistant,"model",side_effect=steps), patch.object(server,"invoke",side_effect=[{"matches":[]},{}]):
+        with patch.object(assistant,"model",side_effect=steps), patch.object(server,"invoke",side_effect=[{"matches":[]},{},{"matches":[]}]):
             self.assertIn("unverified",assistant.ask("press details"))

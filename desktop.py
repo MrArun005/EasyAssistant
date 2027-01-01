@@ -58,6 +58,15 @@ tell application "System Events"
     if (count procs) is not 1 then error "Ambiguous or missing app"
     set proc to item 1 of procs
     set wins to every window of proc whose name is winTitle
+    if (count wins) is 0 then
+        -- The review box can move this app to the side in Stage Manager, which hides its windows.
+        set frontmost of proc to true
+        repeat 10 times
+            delay 0.2
+            set wins to every window of proc whose name is winTitle
+            if (count wins) is greater than 0 then exit repeat
+        end repeat
+    end if
     if (count wins) is not 1 then error "Ambiguous or missing window"
     set win to item 1 of wins
     set dims to size of win
@@ -260,6 +269,15 @@ tell application "System Events"
     if (count procs) is not 1 then error "Missing or ambiguous app"
     set proc to item 1 of procs
     set wins to every window of proc whose name is winTitle
+    if (count wins) is 0 then
+        -- The review box can move this app to the side in Stage Manager, which hides its windows.
+        set frontmost of proc to true
+        repeat 10 times
+            delay 0.2
+            set wins to every window of proc whose name is winTitle
+            if (count wins) is greater than 0 then exit repeat
+        end repeat
+    end if
     if (count wins) is not 1 then error "Missing or ambiguous window"
     set win to item 1 of wins
     set position of win to coords

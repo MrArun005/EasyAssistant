@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import re
+import time
 import apple
 import direct
 import execution
@@ -36,7 +37,7 @@ TOPICS = {
     r"window|tile|left|right|move|resize|maximi[sz]e|cent(er|re)|side": "window_place window_tile displays",
     r"cpu|memory|ram|slow|process|running|quit|hide|close|switch|kill": "process_usage running_apps app_control",
     r"sleep|power|battery|awake": "power_status power_change ac_display_sleep",
-    r"disk|storage|space|drive|volumes|usb|unmount|eject|snapshot|backup|time machine": "volumes volume_unmount backup_status backup_start local_snapshots",
+    r"disks\b|external|drive|volumes|usb|unmount|eject|snapshot|backup|time machine": "volumes volume_unmount backup_status backup_start local_snapshots",
     r"biggest|largest|taking up|storage usage|(?:folder|folders) .*(?:size|space)": "storage_usage",
     r"print": "printers printer_default print_jobs",
     r"dock": "dock_preference",
@@ -354,7 +355,7 @@ def plan(question, steps):
     checked = nudged = pushed = False
     asking = only_asks(question)
     known, looked, repeats = {}, {}, 0
-    labels, pressed = {}, set()
+    labels, pressed, strays = {}, set(), 0
     pending = None
     inspected = False
     unsure = False
@@ -388,7 +389,11 @@ def plan(question, steps):
                     # "off" here means the sound, but the setting is called mute.
                     step["arguments"]["value"] = "on"
                 other = unnamed(step["tool"], step["arguments"], question, known)
+                if other and strays:
+                    # Asking again will not help. Say what is there and what is not.
+                    return conclude(wrap_up(question, messages, steps), steps, state, unsure)
                 if other:
+                    strays += 1
                     raise ValueError(f"The user did not mention {other[:80]}, so it must stay open. If what they named is not there, tell them.")
                 if asking and step["tool"] in ("preferences", "dock_preference"):
                     # "Is dark mode on?" can only mean reading it.
@@ -509,6 +514,21 @@ def plan(question, steps):
                 result = dict(result, next="Call ax_find in "+inspected+" before doing anything else.")
         direct.check(result)
         record(messages, step, result)
+        if pending and pending != "unknown" and name == "ax_press":
+            # Look at the result of the press now instead of hoping the model does.
+            time.sleep(0.5)
+            look = {"tool": "ax_find", "arguments": {"bundle": pending, "query": "*"}}
+            try:
+                after = server.invoke("ax_find", look["arguments"])
+            except (ValueError, RuntimeError):
+                continue
+            if after.get("matches"):
+                steps.append(("ax_find", look["arguments"]))
+                found.add("ax_find")
+                labels.update({m["ref"]: (pending, m.get("role"), m.get("name")) for m in after["matches"] if m.get("ref")})
+                unsure = bool(after.get("limited"))
+                pending = None
+                record(messages, look, dict(after, note="This is what the app shows after the press. Answer from it."))
         if changing and "error" not in result and screen.mode != "off":
             messages[2] = {"role": "user", "content": screen.update(question, after=True)}
     return conclude(wrap_up(question, messages, steps), steps, state, unsure)

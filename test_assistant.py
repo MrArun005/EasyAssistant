@@ -79,7 +79,7 @@ class PlannerTests(TestCase):
         find = {"tool":"ax_find","arguments":{"bundle":"b","query":"*"}}
         press = {"tool":"ax_press","arguments":{"ref":"0123456789"}}
         full = {"matches":[{"name":"x"}]*32,"limited":True}
-        self.assertEqual(self.ask([find,press,find,FOLDER,DONE,DONE], [full,{"status":"ok"},full,{"created":"Old"}]),
+        self.assertEqual(self.ask([find,press,FOLDER,DONE,DONE], [full,{"status":"ok"},full,{"created":"Old"}]),
                          "Outcome unverified for ax_press. Check it before repeating. The assistant reported: Done")
         self.assertEqual(self.call.call_count, 4)
 
@@ -88,7 +88,7 @@ class PlannerTests(TestCase):
         press = {"tool":"ax_press","arguments":{"ref":"0123456789"}}
         hit = {"matches":[{"name":"Ready"}],"limited":False}
         says = {"answer":"It says Ready"}
-        self.assertIn("It says Ready", self.ask([find,press,find,says,says], [hit,{"status":"requested"},hit]))
+        self.assertIn("It says Ready", self.ask([find,press,says,says], [hit,{"status":"requested"},hit]))
 
     def test_all_tools_offered_when_none_fit(self):
         stuck = {"answer":"I don't have a tool for that."}
@@ -122,7 +122,7 @@ class PlannerTests(TestCase):
         find = {"tool":"ax_find","arguments":{"bundle":"b.c","query":"Show"}}
         page = lambda ref: {"matches":[{"ref":ref,"role":"AXButton","name":"Show"}]}
         press = lambda ref: {"tool":"ax_press","arguments":{"ref":ref}}
-        self.ask([find, press("r1"), find, press("r2"), DONE, DONE], [page("r1"), {"status":"requested"}, page("r2")])
+        self.ask([find, press("r1"), press("r2"), DONE, DONE], [page("r1"), {"status":"requested"}, page("r2")])
         self.assertEqual([c[0][0] for c in self.call.call_args_list], ["ax_find", "ax_press", "ax_find"])
 
     def test_app_nobody_mentioned_is_not_closed(self):

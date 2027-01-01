@@ -1,0 +1,139 @@
+import json
+import os
+import tempfile
+from unittest import TestCase
+from unittest.mock import patch
+import assistant
+import direct
+import server
+
+MOVE = {"tool":"files_move","arguments":{"source":"a.md","destination":"Old/a.md"}}
+FOLDER = {"tool":"folder_create","arguments":{"folder":"Old"}}
+READ = {"tool":"files_read","arguments":{"path":"a.md"}}
+DONE = {"answer":"Done"}
+
+
+class PlannerTests(TestCase):
+    def ask(self, steps, results, done=None):
+        """Run scripted steps and keep a copy of what the model saw each turn."""
+        self.seen, script = [], iter(steps)
+        def model(messages, offered=None):
+            self.offered = offered
+            self.seen.append(json.loads(json.dumps(messages)))
+            return next(script)
+        with patch.object(assistant, "model", model), patch.object(server, "invoke", side_effect=results) as self.call:
+            return assistant.plan("go", [] if done is None else done)
+
+    def test_finishes_second_half(self):
+        log = []
+        self.assertEqual(self.ask([FOLDER, DONE, MOVE, DONE], [{"created":"Old"}, {"verified":True}], log), "Done")
+        self.assertEqual(assistant.changed(log), ["folder_create", "files_move"])
+
+    def test_false_claim_is_not_logged(self):
+        log = []
+        self.ask([DONE, DONE], [], log)
+        self.assertEqual(assistant.changed(log), [])
+        self.assertIn("Changes made so far: none", self.seen[1][-1]["content"])
+
+    def test_rejected_change_can_be_corrected(self):
+        self.ask([MOVE, FOLDER, MOVE, DONE, DONE], [ValueError("No folder"), {"created":"Old"}, {"verified":True}])
+        self.assertEqual(self.call.call_count, 3)
+
+    def test_uncertain_change_stops(self):
+        # JSONDecodeError is a ValueError, but it arrives after the action may have run.
+        with self.assertRaises(json.JSONDecodeError):
+            self.ask([MOVE, DONE], [json.JSONDecodeError("bad", "", 0)])
+
+    def test_power_change_is_never_retried(self):
+        step = {"tool":"power_change","arguments":{"source":"ac","setting":"sleep","minutes":"5"}}
+        with self.assertRaises(ValueError):
+            self.ask([step, step, DONE, DONE], [ValueError("Power profile or setting unavailable")]*2)
+        self.call.assert_called_once()
+
+    def test_repeated_read_runs_once(self):
+        self.ask([READ, READ, DONE, DONE], ["text"])
+        self.call.assert_called_once()
+
+    def test_skipped_lookup(self):
+        guess = {"tool":"chrome_tab","arguments":{"action":"close","tab":"News"}}
+        exact = {"tool":"chrome_tab","arguments":{"action":"close","window":"1","tab":"2","url":"https://n.test"}}
+        self.ask([guess, exact, DONE, DONE], [[{"tab":"2"}], {"closed":True}])
+        self.assertEqual([c.args[0] for c in self.call.call_args_list], ["chrome_tabs", "chrome_tab"])
+
+    def test_long_file_reaches_model(self):
+        self.ask([READ, DONE, DONE], ["x"*11000+"END"])
+        self.assertIn("END", self.seen[1][-1]["content"])
+
+    def test_history_is_bounded(self):
+        reads = [{"tool":"files_read","arguments":{"path":f"{i}.md"}} for i in range(6)]
+        self.ask(reads+[DONE, DONE], ["x"*12000]*6)
+        self.assertLess(sum(len(m["content"]) for m in self.seen[-1]), 30000)
+
+    def test_hidden_tools_stop(self):
+        with self.assertRaises(ValueError):
+            self.ask([{"tool":"ui_press","arguments":{"app":"A","label":"B"}}], [])
+        self.call.assert_not_called()
+
+
+    def test_press_then_long_page_continues(self):
+        find = {"tool":"ax_find","arguments":{"bundle":"b","query":"*"}}
+        press = {"tool":"ax_press","arguments":{"ref":"0123456789"}}
+        full = {"matches":[{"name":"x"}]*32,"limited":True}
+        self.assertEqual(self.ask([find,press,find,FOLDER,DONE,DONE], [full,{"status":"ok"},full,{"created":"Old"}]),
+                         "Done The press was only partly checked and remains unverified.")
+        self.assertEqual(self.call.call_count, 4)
+
+    def test_all_tools_offered_when_none_fit(self):
+        self.ask([DONE, DONE], [])
+        self.assertIsNone(self.offered)
+
+
+class DirectTests(TestCase):
+    APPS = [{"name":"Notes","id":"com.apple.Notes"}]
+
+    def route(self, command):
+        calls = []
+        def invoke(name, args):
+            calls.append((name, args))
+            return self.APPS if name == "apps_list" else {}
+        routed = direct.route(command, invoke, server.TOOLS)
+        return None if routed is None else calls[-1]
+
+    def test_natural_phrases(self):
+        for text in ("turn off Wi-Fi", "turn wifi off"):
+            self.assertEqual(self.route(text), ("wifi_power", {"state":"off"}))
+        self.assertEqual(self.route("Set the volume to 25"), ("preferences", {"setting":"volume","value":"25"}))
+        self.assertEqual(self.route("mute"), ("preferences", {"setting":"mute","value":"on"}))
+        self.assertEqual(self.route("Open Notes"), ("apps_open", {"app":"com.apple.Notes"}))
+
+    def test_longer_requests_reach_planner(self):
+        for text in ("open Notes and mute", "open my report", "turn off the lights"):
+            self.assertIsNone(self.route(text))
+
+
+class ToolTests(TestCase):
+    def test_every_tool_can_be_offered(self):
+        known = set(assistant.CORE).union(*(t.split() for t in assistant.TOPICS.values()))
+        self.assertEqual(known, set(server.TOOLS)-assistant.HIDDEN)
+
+    def test_selection(self):
+        self.assertIn("wifi_power", assistant.select("turn off Wi-Fi"))
+        self.assertNotIn("wifi_power", assistant.select("open Calculator"))
+
+    def test_help_matches_tools(self):
+        for name, fields in server.HELP.items():
+            self.assertLessEqual(fields.keys(), server.TOOLS[name][1].keys())
+
+    def test_full_path_inside_root(self):
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, MACLOCAL_ROOT=d):
+            server.files_create("a.md", "hi")
+            self.assertEqual(server.files_read(d+"/a.md"), "hi")
+            for bad in (d+"/../a.md", d+"/.a.md", d, "~/a.md"):
+                with self.assertRaises(ValueError):
+                    server.files_read(bad)
+
+    def test_app_query(self):
+        apps = [{"name":"Zoom","id":"us.zoom.xos","path":"/z"}, {"name":"Mail","id":"com.apple.mail","path":"/m"}]
+        with patch.object(server, "ROOTS", ["x"]), patch.object(server, "bundles", lambda r: iter(apps)):
+            self.assertEqual(server.apps_list("ZOOM"), apps[:1])
+            self.assertEqual(server.apps_list(), apps)

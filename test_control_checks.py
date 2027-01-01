@@ -48,7 +48,7 @@ class ControlChecks(unittest.TestCase):
         press = {"tool":"ax_press","arguments":{"ref":"0123456789"}}
         for result in [{"matches":[]},{"matches":[{"name":"Apply"}],"limited":True}]:
             with patch.object(server,"invoke",side_effect=[{"matches":[{"ref":"0123456789"}]}, {}, result]), \
-                    patch.object(assistant,"model",side_effect=[find, press, find, {"answer":"Done"}]):
+                    patch.object(assistant,"model",side_effect=[find, press, find, {"answer":"Done"}, {"answer":"Done"}]):
                 self.assertIn("unverified", assistant.ask("test"))
 
     def test_failure_reaches_mcp(self):

@@ -49,10 +49,11 @@ def bundles(folder, depth=0):
             yield from bundles(path, depth+1)
 
 
-@tool()
-def apps_list():
-    """List installed application bundles in common Applications directories."""
-    return [app for root in ROOTS for app in bundles(root)]
+@tool(query=200)
+def apps_list(query="*"):
+    """Find installed apps and bundle IDs by part of the name or ID. Use * for all."""
+    return [app for root in ROOTS for app in bundles(root) if query == "*" or
+            query.casefold() in (app["name"]+" "+app["id"]).casefold()]
 
 
 @tool(app=200)
@@ -230,7 +231,11 @@ def screen_read():
 
 def document(path, create=False):
     root = Path(os.environ.get("MACLOCAL_ROOT", "~/Documents")).expanduser().resolve(strict=True)
-    p = Path(path)
+    p = Path(path).expanduser()
+    # Accept a full path that is already inside the root, such as ~/Documents/a.md.
+    for base in (root, Path(os.environ.get("MACLOCAL_ROOT", "~/Documents")).expanduser()):
+        if p.is_absolute() and base in p.parents:
+            p = p.relative_to(base)
     if p.is_absolute() or not p.parts or any(x.startswith(".") for x in p.parts):
         raise ValueError("Use a relative, visible document path")
     for part in p.parts:
@@ -365,12 +370,38 @@ network_status update_history development_status""".split())
 REVIEW = set(TOOLS) - {"apps_list", "system_info", "health", "development_status", "speak"}
 
 
+# Small models need to be told what each argument is and where to get it.
+HELP = {
+    "apps_list": {"query": "Part of an app name, or * for all"},
+    "files_read": {"path": "File name or path from files_search, such as report.md"},
+    "files_search": {"query": "Part of a file name"},
+    "files_create": {"path": "New file name ending in .md or .txt", "text": "Full contents of the file"},
+    "files_move": {"source": "Current path, such as a.md",
+                   "destination": "New path including the file name, such as Folder/a.md"},
+    "folder_create": {"folder": "New folder name"},
+    "chrome_tab": {"action": "focus, reload or close", "window": "window value from chrome_tabs",
+                   "tab": "tab value from chrome_tabs", "url": "url value from chrome_tabs"},
+    "window_control": {"app": "App name from windows_list", "title": "Exact window title from windows_list",
+                       "action": "focus, minimize or restore"},
+    "window_place": {"app": "App name from windows_list", "title": "Exact window title from windows_list"},
+    "preferences": {"setting": "volume, mute or dark", "value": "volume 0 to 100, otherwise on or off. get only reads"},
+    "recall": {"query": "One word to look for, or * for all notes"},
+    "remember": {"note": "The fact to save, as a full sentence"},
+    "forget": {"note": "Exact saved note from recall"},
+    "ax_find": {"bundle": "App bundle ID such as com.google.Chrome", "query": "Part of a label, or * for all"},
+    "ax_press": {"ref": "ref value from the latest ax_find"},
+    "ax_fill": {"ref": "ref value from the latest ax_find", "text": "Text to enter"},
+    "ax_reveal": {"ref": "ref value from the latest ax_find"},
+}
+
+
 def validate(name, args):
     if not isinstance(name, str) or name not in TOOLS:
         raise ValueError("Unknown tool")
     fn, fields = TOOLS[name]
     if not isinstance(args, dict) or args.keys() != fields.keys():
-        raise ValueError("Expected arguments " + str(list(fields)))
+        raise ValueError("Expected arguments " + str(list(fields)) + "".join(
+            f". {k}: {v}" for k, v in HELP.get(name, {}).items()))
     for key, limit in fields.items():
         val = args[key]
         if not isinstance(val, str) or not val.strip() or len(val) > limit or "\x00" in val:
@@ -391,6 +422,8 @@ def invoke(name, args):
 def catalog():
     for name, (fn, fields) in TOOLS.items():
         props = {k: {"type": "string", "minLength": 1, "maxLength": v} for k,v in fields.items()}
+        for k, text in HELP.get(name, {}).items():
+            props[k]["description"] = text
         yield {"name": name, "description": fn.__doc__,
                "inputSchema": {"type": "object", "properties": props,
                                "required": list(fields), "additionalProperties": False}}

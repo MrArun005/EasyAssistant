@@ -18,9 +18,9 @@ Inspect local AppleScript command names from an installed app's scripting dictio
 
 Activate, hide, show or quit a running app using exact bundle and pid. Lowercase action. Requires review.
 
-### `apps_list()`
+### `apps_list(query)`
 
-List installed application bundles in common Applications directories.
+Find installed apps and bundle IDs by part of the name or ID. Use * for all.
 
 ### `apps_open(app)`
 

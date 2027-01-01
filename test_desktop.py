@@ -59,7 +59,7 @@ class DesktopTests(TestCase):
                 self.tools["folder_create"]("../Reports")
 
     def test_recovery(self):
-        steps = [{"tool":"unknown"}, {"tool":"health"}, {"tool":"system_info"}, {"answer":"ok"}]
+        steps = [{"tool":"unknown"}, {"tool":"health"}, {"tool":"system_info"}, {"answer":"ok"}, {"answer":"ok"}]
         with patch.object(assistant,"model",side_effect=steps), patch.object(server,"invoke",side_effect=[RuntimeError("missing"),{}]):
             self.assertEqual(assistant.ask("check"), "ok")
 

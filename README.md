@@ -114,6 +114,12 @@ Try asking the client to call apps_list and then apps_open for Calculator. Keep 
 
 Run `python3 -m unittest -v` for Python checks. The build also runs these checks, compiles the native helpers and verifies the local signature. After building, try `python3 -c 'import server; print(server.ui_inspect("Calculator"))'` with Calculator open. Verify microphone, OCR, model output, menus and cancellation independently before trusting workflows. No universal app compatibility, always-on listening or unrestricted shell execution is included.
 
+## Testing the offline brain
+
+Unit tests use a scripted model, so they cannot show whether a real one picks the right tool. With Ollama running, `python3 eval_brain.py` gives the configured model everyday requests on a simulated Mac and checks what changed there. It never touches the real system. Add words to run part of it, such as `python3 eval_brain.py tab volume`. Set MACLOCAL_MODEL to compare models. Run it after changing the prompt, a tool description or the model.
+
+The planner offers about two dozen everyday tools plus those matching the subject of the request. When adding a tool, list it in CORE or TOPICS in assistant.py and describe its arguments in HELP in server.py.
+
 ## Desktop controls in 0.3
 
 After building, open Chrome with a disposable ordinary tab and run `python3 check_mac.py --chrome` from the source folder. This checks model availability and read access without printing window or tab contents on success. Terminal, your MCP client and the menu bar app may require separate permissions. Allow Automation for Google Chrome and System Events only for trusted hosts. No Chrome extension or remote debugging port is required.
@@ -134,7 +140,7 @@ After building, open Chrome with a disposable ordinary tab and run `python3 chec
 | Review Example.pkg from Downloads | installer_review runs pkgutil and Gatekeeper checks and opens Apple Installer. Check publisher and contents yourself. |
 | Set AC display sleep to 15 minutes | ac_display_sleep accepts 5, 10, 15, 30 or 60. Apple prompts for administrator authorization. Check Energy or Lock Screen settings to revert. |
 
-The elevated operations use validated pmset sleep timers. There is no installed root daemon or XPC helper. Do not run the app as root. The generic controls and Shortcuts can still have serious effects. Cancel any unexpected request. Approval previews show escaped JSON and very long previews are refused. A cancellation stops the run. There is no rollback. Some tool outputs are truncated for the model. It has up to 12 planning turns and two corrections for malformed requests or failed lookups. It stops on action errors and blocks identical repeated changes within a request. Always confirm the resulting state.
+The elevated operations use validated pmset sleep timers. There is no installed root daemon or XPC helper. Do not run the app as root. The generic controls and Shortcuts can still have serious effects. Cancel any unexpected request. Approval previews show escaped JSON and very long previews are refused. A cancellation stops the run. There is no rollback. Files reach the model up to 12,000 characters and other results up to 4,000. It has up to 12 planning turns and three corrections for malformed requests, failed lookups or changes that were refused before acting. It stops on any other action error and blocks identical repeated changes within a request. Each run prints the changes that were really requested, taken from the calls and not from the model. Always confirm the resulting state.
 
 For deterministic MCP calls, use tools/list or see [TOOLS.md](TOOLS.md). Run `node test_chrome.js` for simulated Chrome tests if Node is installed. Native JXA, AppleScript, Swift and permissions still need verification on your Mac. These controls do not automate arbitrary web page content or guarantee control of every application.
 

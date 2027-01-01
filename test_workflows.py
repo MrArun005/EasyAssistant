@@ -77,7 +77,7 @@ class InvoiceWorkflow(TestCase):
             workflows.save(server.memory,server.approve,"oops",[("ac_display_sleep",{"minutes":"15"})])
 
     def test_learning(self):
-        with patch.object(assistant,"model",side_effect=[{"tool":"health"},{"answer":"Done"}]),patch.dict(server.TOOLS,health=(lambda:"healthy",{})):
+        with patch.object(assistant,"model",side_effect=[{"tool":"health"},{"answer":"Done"},{"answer":"Done"}]),patch.dict(server.TOOLS,health=(lambda:"healthy",{})):
             assistant.ask("learn check | check battery health")
             self.assertIn("healthy",assistant.ask("run workflow check"))
 

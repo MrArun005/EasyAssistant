@@ -83,7 +83,7 @@ class Integration(unittest.TestCase):
         with patch.object(server,"invoke",return_value="ok") as call:
             with patch.object(assistant,"model",side_effect=[step,step]):
                 with self.assertRaises(ValueError):
-                    assistant.ask("open calculator")
+                    assistant.plan("open calculator", [])
             call.assert_called_once()
-            with patch.object(assistant,"model",side_effect=[step,{"answer":"Done"}]):
-                self.assertEqual(assistant.ask("open calculator"), "Done")
+            with patch.object(assistant,"model",side_effect=[step,{"answer":"Done"},{"answer":"Done"}]):
+                self.assertEqual(assistant.plan("open calculator", []), "Done")

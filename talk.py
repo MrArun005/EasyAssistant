@@ -21,7 +21,7 @@ while True:
         if bool(field) != (len(words) == 2):
             print("Expected", command, field)
             continue
-        result = invoke(name, {field: words[1]} if field else {})
+        result = invoke(name, {field: words[1]} if field else {"query": "*"} if command == "apps" else {})
         if command == "apps":
             result = [a["name"] for a in result]
         if isinstance(result, list):

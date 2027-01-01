@@ -46,13 +46,23 @@ def route(command, invoke, tools):
         if len(parts)-1 != len(fields):
             raise ValueError("Expected /"+name+" "+" ".join(fields))
         return run(name,**dict(zip(fields,parts[1:])))
+    if normalized in ("mute","unmute"):
+        return run("preferences",setting="mute",value="on" if normalized=="mute" else "off")
+    match = re.fullmatch(r"(?:open|launch|start) ([^,|]{1,60})",phrase,re.I)
+    if match:
+        # Only a whole app name counts. "Open Notes and ..." still goes to the planner.
+        apps = [a for a in run("apps_list",query=match[1]) if a["name"].casefold()==match[1].casefold()]
+        if len(apps)==1:
+            return run("apps_open",app=apps[0]["id"])
+    # Accept "turn off wifi" as well as "turn wifi off".
+    normalized = re.sub(r"^turn (on|off) (.+)$",r"turn \2 \1",normalized)
     match = re.fullmatch(r"(?:turn )?(wi[ -]?fi|dark mode|mute) (on|off)",normalized)
     if match:
         setting, value = match.groups()
         if setting.startswith("wi"):
             return run("wifi_power",state=value)
         return run("preferences",setting=setting.split()[0],value=value)
-    match = re.fullmatch(r"(?:set )?volume (?:to )?([0-9]{1,3})%?",normalized)
+    match = re.fullmatch(r"(?:set )?(?:the )?volume (?:to )?([0-9]{1,3})%?",normalized)
     if match:
         return run("preferences",setting="volume",value=match[1])
     match = re.fullmatch(r"dock (autohide|magnification) (on|off|get)",normalized)

@@ -6,6 +6,14 @@ All arguments are required strings. Numbers also use strings.
 
 Admin operation. Set display sleep on AC power to 5, 10, 15, 30 or 60 minutes. Requires review.
 
+### `app_capabilities(bundle)`
+
+Inspect supported window operations and control counts without reading labels. Requires review.
+
+### `app_control(bundle, pid, action)`
+
+Activate, hide, show or quit a running app using exact bundle and pid. Lowercase action. Requires review.
+
 ### `apps_list()`
 
 List installed application bundles in common Applications directories.
@@ -14,13 +22,29 @@ List installed application bundles in common Applications directories.
 
 Launch or activate a unique installed app by exact name or bundle ID. Requires review.
 
+### `audio_devices()`
+
+List Core Audio input and output devices and defaults. Requires review.
+
+### `audio_route(direction, device, name)`
+
+Switch default input or output using device ID and exact name from audio_devices. Requires review.
+
+### `ax_adjust(ref, direction)`
+
+Move an accessible slider or stepper by one increment or decrement. Requires review.
+
 ### `ax_fill(ref, text)`
 
 Replace an ordinary named text field from latest ax_find. Never enter secrets. Requires review.
 
 ### `ax_find(bundle, query)`
 
-Search focused window by label or AX role, * for all. Chrome bundle com.google.Chrome. Requires review.
+Search focused window by label or AX role, * for all, actions for actionable controls. Chrome bundle com.google.Chrome. Requires review.
+
+### `ax_menu(ref)`
+
+Ask the target control to show its contextual menu. Requires review.
 
 ### `ax_press(ref)`
 
@@ -29,6 +53,30 @@ Press a labeled control or link from latest ax_find. Rescan to verify. Requires 
 ### `ax_reveal(ref)`
 
 Scroll an accessible element into view if supported. Requires review.
+
+### `ax_select(ref)`
+
+Select a named row, cell or tab and verify selection. Requires review.
+
+### `ax_toggle(ref, state)`
+
+Set a checkbox or switch on or off and verify the desired state. Requires review.
+
+### `backup_start()`
+
+Start a backup using existing Time Machine configuration and check for activity. Requires review.
+
+### `backup_status()`
+
+Read current Time Machine backup status. Requires review.
+
+### `bluetooth_connection(name, action)`
+
+Connect or disconnect one uniquely named paired Bluetooth Classic device. Requires review.
+
+### `bluetooth_devices()`
+
+List paired Bluetooth Classic devices and their connection status. Requires review.
 
 ### `chrome_open(url)`
 
@@ -45,6 +93,18 @@ List normal Chrome tabs with window and tab IDs, URLs and titles. Requires revie
 ### `development_status()`
 
 Report local developer tool locations without running project code.
+
+### `display_mode(display, name, mode)`
+
+Try a listed mode on a named display. Confirm Keep locally or revert. Requires review.
+
+### `display_modes(display)`
+
+Available resolution and refresh mode IDs for a display from displays. Requires review.
+
+### `displays()`
+
+List display identifiers, usable window bounds and current modes. Requires review.
 
 ### `files_create(path, text)`
 
@@ -98,9 +158,29 @@ List direct commands of a named menu in a running process. Requires review.
 
 Show current macOS network reachability and interfaces without sending probes. Requires review.
 
+### `permissions_status()`
+
+Check this helper's Accessibility and screen capture access without prompting. Requires review.
+
+### `power_change(source, setting, minutes)`
+
+Set ac or battery displaysleep, disksleep or sleep to 1..180 whole minutes as admin. Requires review.
+
+### `power_status()`
+
+Show sleep timers for all profiles plus battery state and sleep blockers. Requires review.
+
 ### `preferences(setting, value)`
 
 Set volume 0..100, mute on/off or dark on/off. Use get to read. Requires review.
+
+### `print_jobs()`
+
+List current user's pending print jobs. Requires review.
+
+### `process_usage(sort)`
+
+Top 20 processes for this user by cpu or memory, excluding command arguments. Requires review.
 
 ### `recall(query)`
 
@@ -110,6 +190,10 @@ Search saved notes by substring or use * for latest 20. Requires review.
 
 Save an explicit preference locally only when requested. Requires review.
 
+### `running_apps()`
+
+List regular running apps with bundle ID, pid, hidden and active state. Requires review.
+
 ### `screen_analyze(question)`
 
 Ask a local vision model about the primary display, including non-text controls. Requires review.
@@ -117,6 +201,10 @@ Ask a local vision model about the primary display, including non-text controls.
 ### `screen_read()`
 
 Recognize text on primary display locally using Apple Vision. Requires review.
+
+### `service_status(label)`
+
+Read state, pid and exit code for a named service in the GUI session. Requires review.
 
 ### `services_list()`
 
@@ -166,6 +254,22 @@ Show recent software update installation history from this Mac. Requires review.
 
 Ask launchd to start an already registered non-Apple service in your GUI session. Requires review.
 
+### `volume_unmount(mount, device, uuid)`
+
+Unmount one external volume matching mount, device and uuid from volumes. Never force. Requires review.
+
+### `volumes()`
+
+List local mounted volumes, available space and identity for safe unmount. Requires review.
+
+### `wifi_power(state)`
+
+Set local Wi-Fi power on or off. Off interrupts network sessions. Requires review.
+
+### `wifi_status()`
+
+Read default Wi-Fi power, channel and transmit rate. Requires review.
+
 ### `window_control(app, title, action)`
 
 Focus, minimize or restore one exact named window. Use lowercase action. Requires review.
@@ -173,6 +277,10 @@ Focus, minimize or restore one exact named window. Use lowercase action. Require
 ### `window_place(app, title, x, y, width, height)`
 
 Move and resize an exact titled window using integer screen points. Requires review.
+
+### `window_tile(app, title, display, layout)`
+
+Move a named window to left, right, top, bottom, center or maximize on a display. Requires review.
 
 ### `windows_list()`
 

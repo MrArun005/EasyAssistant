@@ -1,6 +1,28 @@
 # EasyAssistant 0.6
 
 The macOS app is currently named MacLocal.
+## System controls
+
+After building, open **MacLocal → System controls**. Pick a read-only report or use **Type a request** or **Start speaking** to enter one of these commands. Exact phrases and slash commands work offline without Ollama. Free-form requests use the local planner. All changes below require review.
+
+| Try | What it does |
+|---|---|
+| Running apps · Hide app Notes · Activate app Notes · Quit app Notes | Checks the running app by bundle ID and process ID. Quit requests normal termination. Check save prompts if the app stays open. |
+| Top CPU · Top memory | Ranks this user's processes. CPU is a snapshot, memory is resident MiB. |
+| Displays · Audio devices | Lists screen work areas, current modes and available Core Audio endpoints. |
+| Audio output to MacBook Pro Speakers | Selects a unique listed device name. Use audio input to switch microphones. Apps with explicit routes can ignore the default. |
+| Wi-Fi status · Wi-Fi on · Wi-Fi off | Uses the default CoreWLAN interface. Turning it off interrupts connections. |
+| Bluetooth devices · Connect Bluetooth Desk Speaker | Uses paired Bluetooth Classic devices. Disconnect Bluetooth followed by an exact name closes its connection. Avoid disconnecting input devices in use. |
+| Power status · Battery display sleep 8 minutes · AC sleep 30 minutes | Checks timers per profile. Timer changes require macOS administrator authorization. To restore, use the original value or System Settings. |
+| Volumes · Backup status · Start backup | Lists mounted volumes or checks Time Machine. Starting a backup can contact the configured destination. A running backup is not a completed backup. |
+| Permissions · Print jobs | Checks the helper's Accessibility and screen capture permissions or your print queue. |
+
+**Direct tool calls.** Type `/help` to list positional arguments. Examples include `/app_capabilities com.google.Chrome`, `/display_modes 1` and `/window_tile "Google Chrome" "Example Domain" 1 left`. Replace sample names, IDs and titles with live results. Use `/display_mode 1 "Built-in Retina Display" 123` only with a matching display name, ID and mode. The helper asks you to keep the change for 12 seconds. Cancellation or timeout attempts to restore the former mode. Do not terminate the helper during this process. Volume unmount only accepts an external volume with matching mount, device and UUID from the same listing. It never forces the volume offline.
+
+**UI actions.** Use a single planner request or persistent MCP session to search and act. Ask it to call ax_find with query actions to see advertised operations. References expire in two minutes and cannot be reused in a separate console process. The helper rechecks the target's identifiers, state and actions before pressing, selecting, adjusting, toggling, scrolling or opening a contextual menu. A partial or empty scan after an AX press stops the planner. A successful scan alone does not prove the intended effect.
+
+**Permissions and testing.** Only grant permissions to trusted hosts as required. Bluetooth may ask for Bluetooth access. The menu bar app, Terminal and your MCP client may receive different grants. Network, storage, audio and device support depend on the OS, hardware and management policy. The macOS build check runs via `bash macos-check.command` with Node installed. It builds and signs the local app, exercises read-only native requests and compiles fixed AppleScripts. It does not change hardware settings.
+
 
 ## Try the invoice workflow
 

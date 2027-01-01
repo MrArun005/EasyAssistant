@@ -1,5 +1,6 @@
 """Learn reviewed sequences from completed requests, never background input."""
 import json
+from contextlib import closing
 import re
 
 REUSABLE = set("""apps_open preferences settings_open files_search health network_status
@@ -21,7 +22,7 @@ def save(memory, approve, name, steps):
     if any(n not in REUSABLE for n,a in steps):
         raise ValueError("Completed request contains actions unsuitable for replay. No workflow saved.")
     approve("Remember workflow",{"name":name,"steps":steps})
-    with table(memory) as db:
+    with closing(table(memory)) as db, db:
         db.execute("INSERT INTO recipes VALUES (?,?)",(name,json.dumps(steps)))
 
 
@@ -29,13 +30,13 @@ def register(tool, memory, invoke, approve):
     @tool()
     def workflow_list():
         """List saved workflows by name."""
-        with table(memory) as db:
+        with closing(table(memory)) as db, db:
             return [r[0] for r in db.execute("SELECT name FROM recipes ORDER BY name")]
 
     @tool(name=50)
     def workflow_run(name):
         """Replay a previously reviewed workflow with fresh data and approvals."""
-        with table(memory) as db:
+        with closing(table(memory)) as db, db:
             row = db.execute("SELECT steps FROM recipes WHERE name=?",(name.lower(),)).fetchone()
         if not row:
             raise ValueError("Unknown workflow")
@@ -57,5 +58,5 @@ def register(tool, memory, invoke, approve):
     @tool(name=50)
     def workflow_delete(name):
         """Delete a named saved workflow."""
-        with table(memory) as db:
+        with closing(table(memory)) as db, db:
             return {"deleted":db.execute("DELETE FROM recipes WHERE name=?",(name.lower(),)).rowcount}

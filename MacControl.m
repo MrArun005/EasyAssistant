@@ -50,7 +50,7 @@ static id applications(NSDictionary *p) {
             [app terminate];
         } else if (eq(action,@"activate")) {
             [app unhide];
-            [app activateWithOptions:NSApplicationActivateIgnoringOtherApps];
+            [app activateWithOptions:0];
         } else if (eq(action,@"hide")) [app hide];
         else if (eq(action,@"show")) [app unhide];
         else fail(@"Unknown application action");

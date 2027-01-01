@@ -1,5 +1,6 @@
 """Offline, newline-delimited MCP over stdio. Python 3.9+."""
 import json
+from contextlib import closing
 import os
 from pathlib import Path
 import plistlib
@@ -273,7 +274,7 @@ def memory():
 @tool(note=600)
 def remember(note):
     """Save an explicit preference locally only when requested."""
-    with memory() as db:
+    with closing(memory()) as db, db:
         db.execute("INSERT OR IGNORE INTO notes VALUES (?)", (note,))
     return "Saved"
 
@@ -281,7 +282,7 @@ def remember(note):
 @tool(query=120)
 def recall(query):
     """Search saved notes by substring or use * for latest 20."""
-    with memory() as db:
+    with closing(memory()) as db, db:
         return [r[0] for r in db.execute("SELECT body FROM notes WHERE instr(lower(body),lower(?))>0 ORDER BY rowid DESC LIMIT 20", ("" if query == "*" else query,))]
 
 

@@ -13,4 +13,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: bash macos-check.command
+      - run: UNIVERSAL=1 bash macos-check.command
+      - name: Package the universal menu bar app
+        run: |
+          lipo -verify_arch arm64 x86_64 MacLocal.app/Contents/MacOS/MacLocal
+          ditto -c -k --keepParent MacLocal.app EasyAssistant-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EasyAssistant-macOS
+          path: EasyAssistant-macOS.zip
+          retention-days: 7

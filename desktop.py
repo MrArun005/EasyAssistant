@@ -1,5 +1,6 @@
 """Additional tools registered with the local server. No arbitrary command interface."""
 import json
+from contextlib import closing
 import os
 from pathlib import Path
 import shutil
@@ -184,7 +185,7 @@ end tell''', app, menu)
     @tool(note=600)
     def forget(note):
         """Remove one exact saved preference."""
-        with memory() as db:
+        with closing(memory()) as db, db:
             return {"removed":db.execute("DELETE FROM notes WHERE body=?", (note,)).rowcount}
 
     @tool(label=180)

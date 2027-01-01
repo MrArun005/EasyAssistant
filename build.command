@@ -6,11 +6,28 @@ python3 -m unittest -v
 app="$PWD/MacLocal.app"
 res="$app/Contents/Resources"
 mkdir -p "$res" "$app/Contents/MacOS"
-xcrun swiftc -swift-version 5 -O reader.swift -o reader
-xcrun swiftc -swift-version 5 -O Menu.swift -o "$app/Contents/MacOS/MacLocal"
-xcrun swiftc -swift-version 5 -O Access.swift -o access-helper
-xcrun swiftc -swift-version 5 -O CheckControls.swift -o check-controls
-xcrun clang -fobjc-arc -fblocks -O2 -mmacosx-version-min=14.0 MacControl.m -o mac-control \
+archflags=()
+build_swift() {
+    if [[ "${UNIVERSAL:-0}" == 1 ]]; then
+        for arch in arm64 x86_64; do
+            xcrun swiftc -swift-version 5 -O -target "$arch-apple-macos14.0" "$1" -o "$scratch/$arch"
+        done
+        xcrun lipo -create "$scratch/arm64" "$scratch/x86_64" -output "$2"
+    else
+        xcrun swiftc -swift-version 5 -O "$1" -o "$2"
+    fi
+}
+if [[ "${UNIVERSAL:-0}" == 1 ]]; then
+    scratch=$(mktemp -d)
+    archflags=(-arch arm64 -arch x86_64)
+else
+    archflags=(-arch "$(uname -m)")
+fi
+build_swift reader.swift reader
+build_swift Menu.swift "$app/Contents/MacOS/MacLocal"
+build_swift Access.swift access-helper
+build_swift CheckControls.swift check-controls
+xcrun clang "${archflags[@]}" -fobjc-arc -fblocks -O2 -mmacosx-version-min=14.0 MacControl.m -o mac-control \
     -framework AppKit -framework CoreAudio -framework ApplicationServices -framework CoreWLAN \
     -framework IOBluetooth -framework CoreGraphics -framework Foundation \
     -Wl,-sectcreate,__TEXT,__info_plist,Helper.plist
@@ -23,7 +40,15 @@ with open(sys.argv[1], 'w') as script:
     for key in ('MACLOCAL_MODEL','MACLOCAL_ROOT','MACLOCAL_MUTE','MACLOCAL_VISION'):
         if key in os.environ:
             print('export '+key+'='+shlex.quote(os.environ[key]), file=script)
-    print('exec '+shlex.quote(sys.executable)+' -B assistant.py --stdin', file=script)
+    if os.getenv("UNIVERSAL") != "1":
+        print('if [[ -x '+shlex.quote(sys.executable)+' ]]; then exec '+shlex.quote(sys.executable)+' -B assistant.py --stdin; fi',file=script)
+    print('''for py in /opt/homebrew/bin/python3 /usr/local/bin/python3 /usr/bin/python3; do
+    if [[ -x "$py" ]] && "$py" -c "import sys; sys.exit(sys.version_info < (3,9))" 2>/dev/null; then
+        exec "$py" -B assistant.py --stdin
+    fi
+done
+echo "Install Python 3.9 or newer from python.org."
+exit 1''',file=script)
 PY
 chmod +x "$res/launch"
 cat > "$app/Contents/Info.plist" <<'XML'

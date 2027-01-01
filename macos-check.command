@@ -12,6 +12,7 @@ for op in ("running_apps", "displays"):
 with tempfile.TemporaryDirectory() as d:
     # Compile every fixed AppleScript without invoking it.
     import ast
+    errors = []
     for file in ["desktop.py", "server.py"]:
         for call in ast.walk(ast.parse(pathlib.Path(file).read_text())):
             if not isinstance(call,ast.Call) or not call.args: continue
@@ -19,12 +20,14 @@ with tempfile.TemporaryDirectory() as d:
             if call.func.id=="osa":
                 arg=call.args[0]
                 if not isinstance(arg,ast.Constant): continue
-                source="on run argv\\n"+arg.value+"\\nend run"
+                source="on run argv\n"+arg.value+"\nend run"
             else:
                 if len(call.args)<3 or getattr(call.args[0],"value",None)!="/usr/bin/osascript": continue
                 arg=call.args[2]
                 if not isinstance(arg,ast.Constant): continue
                 source=arg.value
-            subprocess.run(["osacompile","-o",str(pathlib.Path(d)/f"{file}-{call.lineno}.scpt"),"-e",source],check=True,timeout=30)
+            job = subprocess.run(["osacompile","-o",str(pathlib.Path(d)/f"{file}-{call.lineno}.scpt"),"-e",source],timeout=30)
+            if job.returncode: errors.append((file,call.lineno,source))
+    if errors: raise SystemExit(str(errors))
 print("Native helper smoke tests and script compilation passed")
 PY

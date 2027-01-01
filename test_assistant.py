@@ -107,6 +107,17 @@ class PlannerTests(TestCase):
         # It is asked only once more, so it cannot loop.
         self.assertEqual(self.ask([FOLDER, still, still, still], [{"created":"Old"}]), still["answer"])
 
+    def test_named_things_are_searched_when_it_gives_up(self):
+        script, seen = iter([{"answer":"I do not have access to that."}, READ, DONE, DONE]), []
+        def model(messages, offered=None):
+            seen.append(json.dumps(messages))
+            return next(script)
+        with patch.object(assistant, "model", model), \
+             patch.object(server, "invoke", side_effect=lambda name, args: ["a.md"] if name == "files_search" else "Priya") as call:
+            self.assertEqual(assistant.plan("Who owns the Apollo report?", []), "Done")
+        self.assertEqual(call.call_args_list[0][0], ("files_search", {"query":"Apollo"}))
+        self.assertIn("Files that mention it", seen[1])
+
     def test_phrases_for_giving_up_and_unfinished(self):
         self.assertTrue(assistant.STUCK.search("I do not have access to any reports"))
         self.assertFalse(assistant.UNDONE.search("The volume is 25 and dark mode is on."))
@@ -149,7 +160,7 @@ class ToolTests(TestCase):
         self.assertFalse(assistant.needs_check("how much battery is left?", used))
 
     def test_everyday_tools_keep_their_place(self):
-        with patch.object(assistant, "chat", return_value={"content":"ok"}) as chat:
+        with patch.object(assistant, "built_in", lambda: False), patch.object(assistant, "chat", return_value={"content":"ok"}) as chat:
             for text in ("open Notes", "turn off wifi"):
                 assistant.model([], assistant.select(text))
         first, second = [[t["function"]["name"] for t in c.kwargs["tools"]] for c in chat.call_args_list]

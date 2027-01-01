@@ -330,6 +330,15 @@ def plan(question, steps):
                     if offered is not None and not nudged:
                         # Try the tools it already has before sending the full list, which is slow to read.
                         nudged, checked = True, False
+                        # Small models give up on "Who owns the Apollo report?". Names are worth a search, so do it for them.
+                        named = re.findall(r"(?<=\s)[A-Z][\w-]{2,}", question)[:2]
+                        hits = {word: server.invoke("files_search", {"query": word}) for word in named}
+                        steps.extend(("files_search", {"query": word}) for word in named)
+                        if any(hits.values()):
+                            messages.append({"role": "user", "content": "Files that mention it: " +
+                                json.dumps({w: h[:5] for w, h in hits.items()}, ensure_ascii=False) +
+                                ". Read the best one with files_read, then answer: " + question})
+                            continue
                         hint = " You have not looked anything up yet. If a file or saved fact could answer this, call files_search or recall now."
                     else:
                         offered = None

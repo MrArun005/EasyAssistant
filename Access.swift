@@ -78,6 +78,15 @@ let apps = NSRunningApplication.runningApplications(withBundleIdentifier: input.
 guard apps.count == 1, let app = apps.first else { fail("Need one running app for this bundle ID") }
 let root = AXUIElementCreateApplication(app.processIdentifier)
 AXUIElementSetMessagingTimeout(root, 1)
+// Chrome and Electron apps hide their page contents until an assistive app asks for them.
+let browsers = ["com.google.Chrome","com.microsoft.edgemac","com.brave.Browser","org.chromium.Chromium"]
+let isBrowser = browsers.contains(input.bundle)
+func switchOn(_ name: String) -> Bool {
+    if attr(root,name) as? Bool == true { return true }
+    return AXUIElementSetAttributeValue(root,name as CFString,kCFBooleanTrue) == .success
+}
+let electron = switchOn("AXManualAccessibility")
+if isBrowser { _ = switchOn("AXEnhancedUserInterface") }
 func firstWindow() -> AXUIElement {
     guard let win = attr(root,"AXFocusedWindow"), CFGetTypeID(win) == AXUIElementGetTypeID() else {
         fail("No focused window in this application")
@@ -128,6 +137,7 @@ if input.action == "scan" {
     var remaining = 1800
     var limited = false
     let until = Date().addingTimeInterval(15)
+    let pageUntil = Date().addingTimeInterval(3)
     func visit(_ el: AXUIElement, _ path: [Int], _ inherited: String) {
         if remaining <= 0 || Date() > until || path.count > 45 { limited = true; return }
         remaining -= 1
@@ -144,6 +154,14 @@ if input.action == "scan" {
         }
     }
     visit(win,[],"")
+    // The page tree is built a moment after it is asked for.
+    while (isBrowser || electron) && !limited && Date() < pageUntil &&
+          !rows.contains(where: { !$0.page.isEmpty && $0.role != "AXWebArea" }) {
+        Thread.sleep(forTimeInterval:0.3)
+        rows = []
+        remaining = 1800
+        visit(win,[],"")
+    }
     emit(Snapshot(controls:rows,limited:limited))
 } else {
     guard let old = input.target, old.bundle == input.bundle, old.pid == app.processIdentifier,

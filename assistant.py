@@ -54,6 +54,9 @@ CORRECTABLE = set("""apps_open files_create files_move folder_create finder_reve
 ax_press ax_fill ax_toggle ax_adjust ax_select ax_menu ax_reveal settings_open shortcut_run""".split())
 
 
+STUCK = re.compile(r"can(?:no|')t|can’t|unable|not able|unavailable|not available|no (?:\w+ )?tool|don['’]t have|not supported", re.I)
+
+
 def select(question):
     names = set(CORE)
     for words, tools in TOPICS.items():
@@ -298,8 +301,8 @@ def plan(question, steps):
             if not checked and needs_check(question, steps):
                 # Small models often stop halfway or describe a call they never made.
                 checked = True
-                if not steps:
-                    # Nothing was used, so the right tool may not have been offered.
+                if not steps and STUCK.search(step["answer"]):
+                    # It says it cannot, so the right tool may not have been offered. The full list is slow to read.
                     offered = None
                 messages.extend([{"role": "assistant", "content": step["answer"]}, {"role": "user", "content":
                     "Check before finishing. My request was: " + question + "\nChanges made so far: " +

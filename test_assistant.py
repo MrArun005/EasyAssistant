@@ -91,8 +91,10 @@ class PlannerTests(TestCase):
         self.assertIn("It says Ready", self.ask([find,press,find,says,says], [hit,{"status":"requested"},hit]))
 
     def test_all_tools_offered_when_none_fit(self):
-        self.ask([DONE, DONE], [])
+        self.ask([{"answer":"I don't have a tool for that."}, DONE], [])
         self.assertIsNone(self.offered)
+        self.ask([DONE, DONE], [])
+        self.assertIsNotNone(self.offered)
 
 
 class DirectTests(TestCase):

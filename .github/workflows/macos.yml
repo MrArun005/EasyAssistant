@@ -23,6 +23,11 @@ jobs:
         with:
           persist-credentials: false
       - run: UNIVERSAL=1 bash macos-check.command
+      - name: Control this Mac for real and read the results back
+        # Report only, because hosted Macs differ in permissions and hardware.
+        continue-on-error: true
+        timeout-minutes: 5
+        run: python3 mac_smoke.py
       - name: Package the universal menu bar app
         run: |
           for file in MacLocal.app/Contents/MacOS/MacLocal MacLocal.app/Contents/Resources/{mac-control,reader,access-helper,check-controls}; do

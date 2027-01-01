@@ -375,6 +375,9 @@ def main():
         return 0
     with execution.scope() as state:
         try:
+            left = execution.unfinished()
+            if left:
+                print("An earlier run was cut off. Check these before repeating them: "+"; ".join(left)+"\n", flush=True)
             answer = ask(question)
         except Exception as error:
             if isinstance(error, ConnectionRefusedError):

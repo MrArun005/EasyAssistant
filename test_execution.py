@@ -1,6 +1,8 @@
 import io
 import json
 import os
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from unittest import TestCase
@@ -59,6 +61,31 @@ class ExecutionTests(TestCase):
             with self.assertRaises(RuntimeError):
                 server.invoke("remember",{"note":"never saved"})
             approve.assert_not_called()
+
+    def test_review_lets_other_changes_run(self):
+        def decide(*args):
+            # Another client saves a note while this dialog is open.
+            with execution.exclusive_change("other"):
+                pass
+            return "button returned:Allow once"
+        with patch.object(server,"run",side_effect=decide):
+            self.assertEqual(server.invoke("files_create",{"path":"a.md","text":"x"}),"Created a.md")
+        self.assertEqual(execution.unfinished(),[])
+
+    def test_crash_is_reported_once_and_never_repeated(self):
+        code = "import os,execution\nwith execution.exclusive_change('files_move'): os._exit(9)"
+        subprocess.run([sys.executable,"-B","-c",code],cwd=Path(server.__file__).parent)
+        with execution.exclusive_change("remember"):
+            pass
+        found = execution.unfinished()
+        self.assertEqual(len(found),1)
+        self.assertTrue(found[0].startswith("files_move at "))
+        self.assertEqual(execution.unfinished(),[])
+
+    def test_crash_while_deciding_is_not_unfinished(self):
+        code = "import os,execution\nwith execution.exclusive_change('files_move'):\n  with execution.review(): os._exit(9)"
+        subprocess.run([sys.executable,"-B","-c",code],cwd=Path(server.__file__).parent)
+        self.assertEqual(execution.unfinished(),[])
 
     def test_interrupted_after_approval(self):
         stop = self.home/"stop"

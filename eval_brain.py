@@ -250,7 +250,7 @@ def trial(question, check):
         # Same evidence tracking as the real tools, without the lock file in the home folder.
         return execution.perform(name, args, lambda: invoke(name, args), server.READ_ONLY)
 
-    with patch.object(execution, "exclusive_change", nullcontext), \
+    with patch.object(execution, "exclusive_change", lambda name: nullcontext()), \
             patch.object(server, "invoke", observed), execution.scope():
         try:
             answer = assistant.plan(question, [])

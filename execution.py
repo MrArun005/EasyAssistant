@@ -106,7 +106,7 @@ def perform(name,args,call,reads):
         # Replays already go through this boundary once per contained action.
         if read or name == "workflow_run":
             return call()
-        with exclusive_change():
+        with exclusive_change(name):
             return call()
     if state is None:
         return execute()
@@ -157,20 +157,107 @@ def tool_result(name, args, data, reads):
     return encode(payload)
 
 
-@contextmanager
-def exclusive_change():
-    """Serialize a changing tool across the menu, CLI and MCP clients on this Mac."""
-    import fcntl
+HELD = ContextVar("easyassistant_lock",default=None)
+
+
+def state_folder():
     folder = Path.home()/".maclocal"
     folder.mkdir(mode=0o700, exist_ok=True)
     if folder.is_symlink() or folder.stat().st_uid != os.getuid():
         raise PermissionError("Unsafe state directory")
-    fd = os.open(folder/"action.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
-    try:
+    return folder
+
+
+def open_state(name, flags=0):
+    return os.open(state_folder()/name,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|flags,0o600)
+
+
+def mark(fd, text=""):
+    """The lock file names the change in progress. Text left behind means its process died."""
+    os.ftruncate(fd,0)
+    if text:
+        os.pwrite(fd,text.encode(),0)
+        os.fsync(fd)
+
+
+def keep_leftover(fd):
+    """Move the record of an interrupted change aside. The lock must be held."""
+    left = os.pread(fd,300,0).decode(errors="replace").strip()
+    if left:
+        log = open_state("unfinished",os.O_APPEND)
+        try:
+            os.write(log,(left+"\n").encode())
+            os.fsync(log)
+        finally:
+            os.close(log)
+        mark(fd)
+
+
+def acquire(fd, seconds=0):
+    import fcntl
+    until = time.monotonic()+seconds
+    while True:
         try:
             fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        except BlockingIOError as e:
-            raise RuntimeError("A different EasyAssistant action is in progress. No change started.") from e
-        yield
+            return True
+        except BlockingIOError:
+            if time.monotonic()>=until:
+                return False
+            time.sleep(.1)
+
+
+@contextmanager
+def exclusive_change(name="change"):
+    """Serialize a changing tool across the menu, CLI and MCP clients on this Mac."""
+    fd = open_state("action.lock")
+    try:
+        if not acquire(fd):
+            raise RuntimeError("A different EasyAssistant action is in progress. No change started.")
+        keep_leftover(fd)
+        # Only the tool name and time are stored, never its arguments.
+        note = name+" at "+time.strftime("%Y-%m-%d %H:%M")
+        mark(fd,note)
+        token = HELD.set((fd,note))
+        try:
+            yield
+        finally:
+            HELD.reset(token)
+            if acquire(fd):
+                mark(fd)
     finally:
         os.close(fd)
+
+
+@contextmanager
+def review():
+    """Let other changes run while a person is deciding. Nothing has been dispatched yet."""
+    held = HELD.get()
+    if not held:
+        yield
+        return
+    import fcntl
+    fd,note = held
+    mark(fd)
+    fcntl.flock(fd,fcntl.LOCK_UN)
+    yield
+    if not acquire(fd,5):
+        raise Stopped("Another change is still running. This step was not started.")
+    keep_leftover(fd)
+    mark(fd,note)
+
+
+def unfinished():
+    """Return changes cut off by a crash, once. They are never repeated automatically."""
+    fd = open_state("action.lock")
+    try:
+        if acquire(fd):
+            keep_leftover(fd)
+    finally:
+        os.close(fd)
+    log = open_state("unfinished")
+    try:
+        lines = os.pread(log,4000,0).decode(errors="replace").split("\n")
+        os.ftruncate(log,0)
+    finally:
+        os.close(log)
+    return [line for line in lines if line]

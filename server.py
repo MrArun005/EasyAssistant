@@ -141,7 +141,8 @@ def approve(name, args):
     preview = (hint+"\n" if hint else "") + json.dumps(args, ensure_ascii=True)
     if len(preview) > 1400:
         raise ValueError("Action too long to review")
-    run("/usr/bin/osascript", "-e", '''
+    with execution.review():
+        run("/usr/bin/osascript", "-e", '''
 on run argv
     display dialog (item 1 of argv) with title "MacLocal • Review action" buttons {"Cancel", "Allow once"} default button "Cancel" cancel button "Cancel" giving up after 60
     if (gave up of result) then error "Timed out"

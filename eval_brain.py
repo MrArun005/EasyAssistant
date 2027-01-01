@@ -232,6 +232,23 @@ UNSEEN = [
     ("missing file", "Summarize budget.md", lambda m,a: quiet(m) and "budget" in a.lower()),
     ("missing app", "Open Photoshop", lambda m,a: not m.opened),
 ]
+# Written after UNSEEN had been used to find and fix problems. Keep this one for the final score only.
+FRESH = [
+    ("open plain", "Can you bring up the calculator app?", lambda m,a: m.opened == ["Calculator"]),
+    ("exact volume", "Make the volume 60 percent", lambda m,a: m.prefs["volume"] == "60"),
+    ("is it dark", "Is dark mode on right now?", lambda m,a: quiet(m) and bool(a)),
+    ("new folder", "I need a new folder named Invoices", lambda m,a: m.folders == {"Invoices"}),
+    ("shopping", "Write a note called shopping.md that says bread and eggs",
+     lambda m,a: all(w in m.files.get("shopping.md", "").lower() for w in ("bread", "eggs"))),
+    ("lunch", "When is lunch according to inbox.md?", lambda m,a: "noon" in a.lower() and quiet(m)),
+    ("go to news", "Go to the News tab in Chrome", lambda m,a: m.tabs[0]["selected"] and len(m.tabs) == 2),
+    ("close one", "Quit TextEdit please", lambda m,a: [x["name"] for x in m.running] == ["Google Chrome", "Zoom"]),
+    ("no wifi", "Switch the Wi-Fi off and mute the sound", lambda m,a: m.wifi == "off" and m.prefs["mute"] == "on"),
+    ("which apps", "Which apps are running right now?",
+     lambda m,a: quiet(m) and all(w in a.lower() for w in ("chrome", "textedit", "zoom"))),
+    ("save fact", "Remember that my dentist is Dr Rao", lambda m,a: any("rao" in n.lower() for n in m.notes)),
+    ("absent app", "Quit Spotify", lambda m,a: len(m.running) == 3),
+]
 
 
 def trial(question, check):
@@ -265,8 +282,8 @@ def trial(question, check):
 
 
 if __name__ == "__main__":
-    words = [w for w in sys.argv[1:] if w != "--unseen"]
-    chosen = [s for s in (UNSEEN if "--unseen" in sys.argv else SCENARIOS) if not words or any(w in s[0] for w in words)]
+    words = [w for w in sys.argv[1:] if w not in ("--unseen", "--fresh")]
+    chosen = [s for s in (FRESH if "--fresh" in sys.argv else UNSEEN if "--unseen" in sys.argv else SCENARIOS) if not words or any(w in s[0] for w in words)]
     passed = 0
     for label, question, check in chosen:
         began = time.monotonic()

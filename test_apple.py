@@ -64,6 +64,14 @@ class Tests(unittest.TestCase):
             self.assertLessEqual(len(chosen), 14)
             self.assertLessEqual(set(chosen), names)
 
+    def test_tools_that_do_not_fit_are_left_out(self):
+        pick = lambda text: apple.relevant(text, assistant.TOPICS, assistant.select(text))
+        self.assertEqual(pick("What is 12 times 12?"), [])
+        self.assertNotIn("files_move", pick("Permanently delete report.md"))
+        self.assertNotIn("recall", pick("How many gigabytes do I have free?"))
+        self.assertNotIn("files_create", pick("Create a folder called Reports and move report.md into it"))
+        self.assertEqual(apple.relevant("Open Notes", assistant.TOPICS, set()), [])
+
     def test_chosen_model_wins(self):
         with patch.dict(os.environ, {"MACLOCAL_MODEL": "qwen3:4b-instruct"}):
             self.assertFalse(assistant.built_in())

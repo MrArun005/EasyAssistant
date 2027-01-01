@@ -272,7 +272,7 @@ def document(path, create=False):
         if p.is_absolute() and base in p.parents:
             p = p.relative_to(base)
     if p.is_absolute() or not p.parts or any(x.startswith(".") for x in p.parts):
-        raise ValueError("Use a relative, visible document path")
+        raise ValueError("Use a short path such as Test/hello.md, without ~ or a full path")
     for part in p.parts:
         root = root / part
         if root.is_symlink():
@@ -416,9 +416,9 @@ REVIEW = set(TOOLS) - {"apps_list", "system_info", "health", "development_status
 # Small models need to be told what each argument is and where to get it.
 HELP = {
     "apps_list": {"query": "Part of an app name, or * for all"},
-    "files_read": {"path": "File name or path from files_search, such as report.md"},
+    "files_read": {"path": "Path from files_search, such as report.md or Test/hello.md, without ~"},
     "files_search": {"query": "Part of a file name"},
-    "files_create": {"path": "New file name ending in .md or .txt", "text": "Full contents of the file"},
+    "files_create": {"path": "New path ending in .md or .txt, such as hello.md or Test/hello.md, without ~", "text": "Full contents of the file"},
     "files_move": {"source": "Current path, such as a.md",
                    "destination": "New path including the file name, such as Folder/a.md"},
     "folder_create": {"folder": "New folder name"},
@@ -484,6 +484,9 @@ def invoke(name, args):
 
 def _approved_call(name,args,fn):
     if name in REVIEW and name not in {"ax_press","ax_fill","ax_reveal","ax_toggle","ax_adjust","ax_select","ax_menu"}:
+        if name in ("files_create", "files_read"):
+            # Reject a bad path before asking a person to review it.
+            document(args["path"], name == "files_create")
         try:
             approve(name, args)
         except execution.Stopped:

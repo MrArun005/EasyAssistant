@@ -107,6 +107,34 @@ class PlannerTests(TestCase):
         # It is asked only once more, so it cannot loop.
         self.assertEqual(self.ask([FOLDER, still, still, still], [{"created":"Old"}]), still["answer"])
 
+    def test_question_never_changes_anything(self):
+        for text in ("What is the bundle ID of Zoom?", "Which websites do I have open in Chrome?", "Is my Wi-Fi turned on?"):
+            self.assertTrue(assistant.only_asks(text))
+            self.assertFalse({"apps_open", "chrome_tab", "wifi_power"} & assistant.select(text))
+        for text in ("Can you open Notes?", "What is my battery and turn off wifi", "Mute the sound", "Do a backup"):
+            self.assertFalse(assistant.only_asks(text))
+        script = iter([{"tool":"preferences","arguments":{"setting":"dark","value":"on"}}, DONE, DONE])
+        with patch.object(assistant, "model", lambda *a: next(script)), patch.object(server, "invoke") as call:
+            assistant.plan("Is dark mode on?", [])
+        call.assert_not_called()
+
+    def test_endless_lookups_end_with_an_answer(self):
+        looks = [{"tool":"files_search","arguments":{"query":str(i)}} for i in range(6)]
+        answer = self.ask([*looks, {"answer":"Not found"}], [[]]*6)
+        self.assertEqual(answer, "I may not have finished everything. Not found")
+        self.assertEqual(self.call.call_count, 4)
+
+    def test_repair_needs_one_clear_match(self):
+        rows = [{"name":"Zoom","bundle":"us.zoom.xos","pid":"9"}, {"name":"Notes","bundle":"com.apple.Notes","pid":"8"}]
+        fix = lambda **args: assistant.repair("app_control", dict(args, action="quit"), {"running_apps":rows})
+        self.assertEqual(fix(bundle="zoom", pid="1"), {"bundle":"us.zoom.xos","pid":"9","action":"quit"})
+        # Values from two different apps are never merged.
+        self.assertEqual(fix(bundle="us.zoom.xos", pid="8")["pid"], "8")
+        self.assertEqual(fix(bundle="Slack", pid="1")["bundle"], "Slack")
+        known = {"windows_list":"TextEdit\n  Draft\nSafari\n  One\n  Two\n"}
+        self.assertEqual(assistant.repair("window_control", {"app":"textedit","title":"TextEdit"}, known), {"app":"TextEdit","title":"Draft"})
+        self.assertEqual(assistant.repair("window_control", {"app":"Safari","title":"x"}, known)["title"], "x")
+
     def test_named_things_are_searched_when_it_gives_up(self):
         script, seen = iter([{"answer":"I do not have access to that."}, READ, DONE, DONE]), []
         def model(messages, offered=None):

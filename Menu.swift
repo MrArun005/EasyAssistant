@@ -10,6 +10,8 @@ class Controller: NSObject, NSApplicationDelegate {
     var request: SFSpeechAudioBufferRecognitionRequest?
     var transcript = ""
     var busy = false
+    var stopFile: URL?
+    let stopItem = NSMenuItem(title:"Stop after current step",action:#selector(Controller.cancelRun),keyEquivalent:"")
     var recording = false
     var token = UUID()
     let mic = NSMenuItem(title: "Start speaking", action: #selector(Controller.toggle), keyEquivalent: "")
@@ -29,6 +31,9 @@ class Controller: NSObject, NSApplicationDelegate {
         }
         controls.submenu = choices
         menu.addItem(controls)
+        stopItem.target = self
+        stopItem.isHidden = true
+        menu.addItem(stopItem)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         status.menu = menu
@@ -62,21 +67,44 @@ class Controller: NSObject, NSApplicationDelegate {
         let field = NSTextField(frame: NSRect(x: 0,y: 0,width: 420,height: 26))
         field.stringValue = text
         field.placeholderString = "Open Calculator"
-        alert.accessoryView = field
+        let screen = NSPopUpButton(frame: .zero, pullsDown: false)
+        screen.addItems(withTitles: ["Screen off","Read screen text during this task","See screen images during this task"])
+        let stack = NSStackView(views: [field, screen])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 8
+        field.widthAnchor.constraint(equalToConstant:420).isActive = true
+        stack.frame = NSRect(x:0,y:0,width:420,height:66)
+        alert.informativeText = "For AI requests, optionally share the primary display with local models up to five times for three minutes. Close sensitive windows first."
+        alert.accessoryView = stack
         alert.window.initialFirstResponder = field
         alert.addButton(withTitle: "Run")
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn, !field.stringValue.isEmpty else { return }
-        execute(field.stringValue)
+        execute(field.stringValue, screen: ["off","text","vision"][screen.indexOfSelectedItem])
     }
-    func execute(_ command: String) {
+    @objc func cancelRun() {
+        guard let file = stopFile else { return }
+        do {
+            try Data().write(to:file, options:.atomic)
+            status.button?.title = "Stopping…"
+        } catch { show("Stop request failed. Cancel any remaining review dialogs.") }
+    }
+    func execute(_ command: String, screen: String = "off") {
+        let marker = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        stopFile = marker
+        stopItem.isHidden = false
         busy = true
-        status.button?.title = "Working…"
+        status.button?.title = screen == "off" ? "Working…" : "◉ Screen on"
         let input = Data(command.utf8)
         DispatchQueue.global().async {
             let process = Process(), output = Pipe(), pipe = Pipe()
             let dir = Bundle.main.resourceURL!
             process.executableURL = dir.appendingPathComponent("launch")
+            var env = ProcessInfo.processInfo.environment
+            env["MACLOCAL_STOP_FILE"] = marker.path
+            env["MACLOCAL_RUN_SCREEN"] = screen
+            process.environment = env
             process.standardInput = pipe
             process.standardOutput = output
             process.standardError = output
@@ -91,6 +119,9 @@ class Controller: NSObject, NSApplicationDelegate {
             let answer = message
             DispatchQueue.main.async {
                 self.busy = false
+                try? FileManager.default.removeItem(at: marker)
+                self.stopFile = nil
+                self.stopItem.isHidden = true
                 self.status.button?.title = "MacLocal"
                 self.show(answer)
             }

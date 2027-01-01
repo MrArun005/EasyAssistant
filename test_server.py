@@ -45,8 +45,11 @@ class Tests(unittest.TestCase):
             with patch.object(server, "ROOTS", [Path(folder)]):
                 with self.assertRaises(ValueError):
                     server.apps_open("Demo; echo hello")
-                server.apps_open("demo")
-                run.assert_called_once_with("/usr/bin/open", str(app))
+                with patch("os.access",return_value=True):
+                    run.side_effect = ["", '{"verified":true}']
+                    self.assertTrue(server.apps_open("demo")["verified"])
+                    self.assertEqual(run.call_args_list[0].args,("/usr/bin/open",str(app)))
+                    self.assertEqual(json.loads(run.call_args.kwargs["data"])["path"],str(app))
 
     def test_validation(self):
         for args in ({}, {"message": 1}, {"message": "a"*501}, {"message":"ok", "extra":1}):
@@ -67,7 +70,7 @@ class Integration(unittest.TestCase):
             self.assertEqual(server.files_read("demo.md"), "one")
 
     def test_cancel(self):
-        with patch.object(server, "approve", side_effect=RuntimeError("Denied")), patch.object(server, "ui") as ui:
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, HOME=tmp), patch.object(server, "approve", side_effect=RuntimeError("Denied")), patch.object(server, "ui") as ui:
             with self.assertRaises(PermissionError):
                 server.invoke("ui_press", {"app":"Calculator","label":"1"})
             ui.assert_not_called()

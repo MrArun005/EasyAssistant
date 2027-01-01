@@ -80,8 +80,15 @@ class PlannerTests(TestCase):
         press = {"tool":"ax_press","arguments":{"ref":"0123456789"}}
         full = {"matches":[{"name":"x"}]*32,"limited":True}
         self.assertEqual(self.ask([find,press,find,FOLDER,DONE,DONE], [full,{"status":"ok"},full,{"created":"Old"}]),
-                         "Done The press was only partly checked and remains unverified.")
+                         "Outcome unverified for ax_press. Check it before repeating. The assistant reported: Done")
         self.assertEqual(self.call.call_count, 4)
+
+    def test_answer_survives_a_press(self):
+        find = {"tool":"ax_find","arguments":{"bundle":"b","query":"*"}}
+        press = {"tool":"ax_press","arguments":{"ref":"0123456789"}}
+        hit = {"matches":[{"name":"Ready"}],"limited":False}
+        says = {"answer":"It says Ready"}
+        self.assertIn("It says Ready", self.ask([find,press,find,says,says], [hit,{"status":"requested"},hit]))
 
     def test_all_tools_offered_when_none_fit(self):
         self.ask([DONE, DONE], [])

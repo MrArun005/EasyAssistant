@@ -5,8 +5,10 @@ python3 eval_brain.py volume tab only scenarios whose name contains a word
 """
 import sys
 import time
+from contextlib import nullcontext
 from unittest.mock import patch
 import assistant
+import execution
 import server
 
 FILLER = "The team reviewed routine progress and had no concerns. "
@@ -40,7 +42,7 @@ class Mac:
         if len(hits) != 1:
             raise ValueError("Expected one matching app. Check apps_list for its exact name or ID.")
         self.opened.append(hits[0]["name"])
-        return {"launch_requested":hits[0]["name"]}
+        return {"app":hits[0]["name"], "verified":True}
 
     def windows_list(self):
         return "Google Chrome\n  Demo\nTextEdit\n  Draft\n"
@@ -223,7 +225,12 @@ def trial(question, check):
             mac.changes.append(name)
         return result
 
-    with patch.object(server, "invoke", invoke):
+    def observed(name, args):
+        # Same evidence tracking as the real tools, without the lock file in the home folder.
+        return execution.perform(name, args, lambda: invoke(name, args), server.READ_ONLY)
+
+    with patch.object(execution, "exclusive_change", nullcontext), \
+            patch.object(server, "invoke", observed), execution.scope():
         try:
             answer = assistant.plan(question, [])
         except (ValueError, RuntimeError, OSError, KeyError) as error:

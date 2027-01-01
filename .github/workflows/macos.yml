@@ -25,8 +25,17 @@ jobs:
       - run: UNIVERSAL=1 bash macos-check.command
       - name: Package the universal menu bar app
         run: |
-          lipo MacLocal.app/Contents/MacOS/MacLocal -verify_arch arm64 x86_64
+          for file in MacLocal.app/Contents/MacOS/MacLocal MacLocal.app/Contents/Resources/{mac-control,reader,access-helper,check-controls}; do
+            lipo "$file" -verify_arch arm64 x86_64
+          done
           ditto -c -k --keepParent MacLocal.app EasyAssistant-macOS.zip
+          ditto -x -k EasyAssistant-macOS.zip "$RUNNER_TEMP/verify"
+          app="$RUNNER_TEMP/verify/MacLocal.app"
+          codesign --verify --deep "$app"
+          for file in assistant.py execution.py observation.py server.py direct.py controls.py access.py desktop.py chrome.js invoices.py workflows.py; do
+            cmp "$file" "$app/Contents/Resources/$file"
+          done
+          shasum -a 256 EasyAssistant-macOS.zip
       - uses: actions/upload-artifact@v6
         with:
           name: EasyAssistant-macOS

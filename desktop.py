@@ -256,7 +256,7 @@ end tell''', app, title, x, y, width, height)
             raise ValueError("Expected a relative folder")
         target = document(folder+"/placeholder.md").parent
         target.mkdir(mode=0o700)
-        return {"created":folder}
+        return {"created":folder,"verified":target.is_dir() and not target.is_symlink()}
 
     @tool()
     def development_status():

@@ -218,6 +218,17 @@ static id dispatchRequest(NSDictionary *p) {
     NSString *op=p[@"operation"];
     if (eq(op,@"permissions_status"))
         return @{@"accessibility":@(AXIsProcessTrusted()),@"screenCapture":@(CGPreflightScreenCaptureAccess())};
+    if (eq(op,@"launch_check")) {
+        NSString *expected = [p[@"path"] stringByResolvingSymlinksInPath];
+        BOOL running = waitFor(^BOOL{
+            for (NSRunningApplication *candidate in [NSRunningApplication runningApplicationsWithBundleIdentifier:p[@"bundle"]]) {
+                if (candidate.finishedLaunching && !candidate.terminated &&
+                    eq(candidate.bundleURL.path.stringByResolvingSymlinksInPath,expected)) return YES;
+            }
+            return NO;
+        });
+        return @{@"verified":@(running)};
+    }
     if (eq(op,@"running_apps") || eq(op,@"app_control")) return applications(p);
     if (eq(op,@"audio_devices") || eq(op,@"audio_route")) return audio(p);
     if (eq(op,@"wifi_status") || eq(op,@"wifi_power")) return wifi(p);

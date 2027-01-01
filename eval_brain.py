@@ -141,7 +141,10 @@ class Mac:
         return "Saved"
 
     def recall(self, query):
-        return [n for n in self.notes if query == "*" or query.casefold() in n.casefold()]
+        return [n for n in self.notes if query.casefold() in n.casefold()] or list(self.notes)
+
+    def power_status(self):
+        return {"custom": "Battery Power:\n sleep 1", "batt": self.health()["battery"], "assertions": "none"}
 
     def health(self):
         return dict(totalGiB=460.4, freeGiB=121.7, uptime="up 3 days",

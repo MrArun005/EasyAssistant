@@ -29,40 +29,46 @@ func unavailable(_ model: SystemLanguageModel) -> String? {
 }
 
 @available(macOS 26.0, *)
-func object(_ name: String, _ kind: String, _ fields: [String]) -> DynamicGenerationSchema {
-    // "tool" comes first, so the choice is made before the details are written.
-    var properties = [DynamicGenerationSchema.Property(name: "tool",
-        schema: DynamicGenerationSchema(name: name + "_name", anyOf: [kind]))]
-    for field in fields {
-        properties.append(DynamicGenerationSchema.Property(name: field, schema: DynamicGenerationSchema(type: String.self)))
-    }
-    return DynamicGenerationSchema(name: name, properties: properties)
+func object(_ name: String, _ fields: [DynamicGenerationSchema.Property]) throws -> GenerationSchema {
+    try GenerationSchema(root: DynamicGenerationSchema(name: name, properties: fields), dependencies: [])
+}
+
+@available(macOS 26.0, *)
+func text(_ name: String, _ description: String? = nil) -> DynamicGenerationSchema.Property {
+    DynamicGenerationSchema.Property(name: name, description: description, schema: DynamicGenerationSchema(type: String.self))
 }
 
 @available(macOS 26.0, *)
 func step(_ input: [String: Any], _ model: SystemLanguageModel) async throws -> [String: Any] {
-    let root: DynamicGenerationSchema
-    if let names = input["names"] as? [String] {
-        let name = DynamicGenerationSchema(name: "ToolName", anyOf: names)
-        root = DynamicGenerationSchema(name: "Plan", properties: [
-            DynamicGenerationSchema.Property(name: "steps",
-                schema: DynamicGenerationSchema(arrayOf: name, minimumElements: 1, maximumElements: 12))])
-    } else {
-        var choices = [object("FinalAnswer", "answer", ["answer"])]
-        for tool in input["tools"] as? [[String: Any]] ?? [] {
-            if let name = tool["name"] as? String {
-                choices.append(object("Call_" + name, name, tool["fields"] as? [String] ?? []))
-            }
-        }
-        root = DynamicGenerationSchema(name: "Step", anyOf: choices)
+    let session = LanguageModelSession(model: model, instructions: input["instructions"] as? String ?? "")
+    func ask(_ prompt: String, _ schema: GenerationSchema, show: Bool = false) async throws -> [String: Any] {
+        let response = try await session.respond(to: prompt, schema: schema, includeSchemaInPrompt: show,
+            options: GenerationOptions(sampling: .greedy, maximumResponseTokens: 500))
+        return try JSONSerialization.jsonObject(with: Data(response.content.jsonString.utf8)) as? [String: Any] ?? [:]
     }
-    let schema = try GenerationSchema(root: root, dependencies: [])
-    let instructions = input["instructions"] as? String ?? ""
-    let session = LanguageModelSession(model: model, instructions: instructions)
     let prompt = input["prompt"] as? String ?? ""
-    let response = try await session.respond(to: prompt, schema: schema, includeSchemaInPrompt: false,
-        options: GenerationOptions(sampling: .greedy, maximumResponseTokens: 500))
-    let content = try JSONSerialization.jsonObject(with: Data(response.content.jsonString.utf8))
+    if let names = input["names"] as? [String] {
+        let list = DynamicGenerationSchema(arrayOf: DynamicGenerationSchema(name: "ToolName", anyOf: names),
+                                           minimumElements: 1, maximumElements: 12)
+        return ["content": try await ask(prompt, object("Plan", [.init(name: "steps", schema: list)]))]
+    }
+    let tools = input["tools"] as? [[String: Any]] ?? []
+    let names = ["answer"] + tools.compactMap { $0["name"] as? String }
+    // Saying what is done and left first stops the model from repeating steps or finishing early.
+    let choice = try await ask(prompt, object("Step", [
+        text("done", "Parts of the request that the results already show done or answered, in a few words"),
+        text("left", "Parts still to do, or nothing"),
+        .init(name: "tool", description: "Next tool, or answer when nothing is left",
+              schema: DynamicGenerationSchema(name: "ToolName", anyOf: names))]))
+    let name = choice["tool"] as? String ?? "answer"
+    let fields = name == "answer" ? ["answer"]
+        : tools.first { $0["name"] as? String == name }?["fields"] as? [String] ?? []
+    var content: [String: Any] = [:]
+    if !fields.isEmpty {
+        content = try await ask(name == "answer" ? "Write the brief final answer for the user, with the facts found."
+                                : "Give the exact values for \(name).", object("Details", fields.map { text($0) }))
+    }
+    content["tool"] = name
     return ["content": content]
 }
 #endif

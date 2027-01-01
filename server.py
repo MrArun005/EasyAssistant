@@ -326,9 +326,12 @@ def remember(note):
 
 @tool(query=120)
 def recall(query):
-    """Search saved notes by substring or use * for latest 20."""
+    """Search saved notes. Use * for the latest 20, which are also returned when nothing matches."""
     with closing(memory()) as db, db:
-        return [r[0] for r in db.execute("SELECT body FROM notes WHERE instr(lower(body),lower(?))>0 ORDER BY rowid DESC LIMIT 20", ("" if query == "*" else query,))]
+        def find(words):
+            return [r[0] for r in db.execute("SELECT body FROM notes WHERE instr(lower(body),lower(?))>0 ORDER BY rowid DESC LIMIT 20", (words,))]
+        # "preferred file format" should still find "I like Markdown".
+        return (find(query) if query != "*" else []) or find("")
 
 
 @tool()

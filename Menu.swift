@@ -18,6 +18,17 @@ class Controller: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         let ask = NSMenuItem(title: "Type a request…", action: #selector(Controller.typeRequest), keyEquivalent: "")
         for item in [mic, ask] { item.target = self; menu.addItem(item) }
+        let controls = NSMenuItem(title: "System controls", action: nil, keyEquivalent: "")
+        let choices = NSMenu()
+        for command in ["Running apps", "Top CPU", "Top memory", "Displays", "Audio devices",
+                        "Bluetooth devices", "Wi-Fi status", "Power status", "Volumes",
+                        "Backup status", "Print jobs", "Permissions"] {
+            let item = NSMenuItem(title: command, action: #selector(Controller.quick(_:)), keyEquivalent: "")
+            item.target = self
+            choices.addItem(item)
+        }
+        controls.submenu = choices
+        menu.addItem(controls)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         status.menu = menu
@@ -26,8 +37,22 @@ class Controller: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "MacLocal"
-        alert.informativeText = String(text.prefix(1800))
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 490, height: 320))
+        scroll.hasVerticalScroller = true
+        let view = NSTextView(frame: scroll.contentView.bounds)
+        view.isEditable = false
+        view.isSelectable = true
+        view.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        view.isVerticallyResizable = true
+        view.autoresizingMask = [.width]
+        view.textContainer?.widthTracksTextView = true
+        view.string = text
+        scroll.documentView = view
+        alert.accessoryView = scroll
         alert.runModal()
+    }
+    @objc func quick(_ sender: NSMenuItem) {
+        if !busy && !recording { execute(sender.title) }
     }
     @objc func typeRequest() { if !busy && !recording { review("") } }
     func review(_ text: String) {
@@ -42,9 +67,12 @@ class Controller: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: "Run")
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn, !field.stringValue.isEmpty else { return }
+        execute(field.stringValue)
+    }
+    func execute(_ command: String) {
         busy = true
         status.button?.title = "Working…"
-        let input = Data(field.stringValue.utf8)
+        let input = Data(command.utf8)
         DispatchQueue.global().async {
             let process = Process(), output = Pipe(), pipe = Pipe()
             let dir = Bundle.main.resourceURL!

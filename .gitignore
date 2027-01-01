@@ -5,3 +5,5 @@ __pycache__/
 /access-helper
 /reader
 .env
+/mac-control
+/check-controls

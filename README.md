@@ -1,4 +1,4 @@
-# EasyAssistant 0.5
+# EasyAssistant 0.6
 
 The macOS app is currently named MacLocal.
 
@@ -17,7 +17,7 @@ Each distinct input produces a separate Invoice-*.xlsx under MACLOCAL_ROOT (defa
 * For a per-user install use `bash install.command` instead of the build command. Open ~/Applications/MacLocal.app. The installer preserves existing copies. The app uses the Python path available during the build. This is an ad hoc signed local build.
 
 
-Local Mac assistant with 47 MCP tools, a Swift menu bar client and a Python command console. Target macOS 14+ with Python 3.9+ and current Xcode Command Line Tools. This is a source build. Native behavior is pending Mac testing.
+Local Mac assistant with 74 MCP tools, a Swift menu bar client and a Python command console. Target macOS 14+ with Python 3.9+ and current Xcode Command Line Tools. This is a source build. Native behavior is pending Mac testing.
 
 ## First run
 
@@ -88,7 +88,7 @@ Try asking the client to call apps_list and then apps_open for Calculator. Keep 
 
 ## Verification
 
-Run `python3 -m unittest -v` for Python checks. The build also runs these checks, compiles both Swift targets and verifies the local signature. After building, try `python3 -c 'import server; print(server.ui_inspect("Calculator"))'` with Calculator open. Verify microphone, OCR, model output, menus and cancellation independently before trusting workflows. No universal app compatibility, always-on listening or unrestricted shell execution is included.
+Run `python3 -m unittest -v` for Python checks. The build also runs these checks, compiles the native helpers and verifies the local signature. After building, try `python3 -c 'import server; print(server.ui_inspect("Calculator"))'` with Calculator open. Verify microphone, OCR, model output, menus and cancellation independently before trusting workflows. No universal app compatibility, always-on listening or unrestricted shell execution is included.
 
 ## Desktop controls in 0.3
 
@@ -110,7 +110,7 @@ After building, open Chrome with a disposable ordinary tab and run `python3 chec
 | Review Example.pkg from Downloads | installer_review runs pkgutil and Gatekeeper checks and opens Apple Installer. Check publisher and contents yourself. |
 | Set AC display sleep to 15 minutes | ac_display_sleep accepts 5, 10, 15, 30 or 60. Apple prompts for administrator authorization. Check Energy or Lock Screen settings to revert. |
 
-The only direct elevated command is a fixed pmset operation. There is no installed root daemon or XPC helper. Do not run the app as root. The generic controls and Shortcuts can still have serious effects. Cancel any unexpected request. Approval previews show escaped JSON and very long previews are refused. A cancellation stops the run. There is no rollback. Some tool outputs are truncated for the model. It has up to 12 planning turns and two corrections for malformed requests or failed lookups. It stops on action errors and blocks identical repeated changes within a request. Always confirm the resulting state.
+The elevated operations use validated pmset sleep timers. There is no installed root daemon or XPC helper. Do not run the app as root. The generic controls and Shortcuts can still have serious effects. Cancel any unexpected request. Approval previews show escaped JSON and very long previews are refused. A cancellation stops the run. There is no rollback. Some tool outputs are truncated for the model. It has up to 12 planning turns and two corrections for malformed requests or failed lookups. It stops on action errors and blocks identical repeated changes within a request. Always confirm the resulting state.
 
 For deterministic MCP calls, use tools/list or see [TOOLS.md](TOOLS.md). Run `node test_chrome.js` for simulated Chrome tests if Node is installed. Native JXA, AppleScript, Swift and permissions still need verification on your Mac. These controls do not automate arbitrary web page content or guarantee control of every application.
 

@@ -16,16 +16,17 @@ def register(tool, run, approve):
 
     @tool(bundle=180, query=120)
     def ax_find(bundle, query):
-        """Search focused window by label or AX role, * for all. Chrome bundle com.google.Chrome."""
+        """Search focused window by label or AX role, * for all, actions for actionable controls. Chrome bundle com.google.Chrome."""
         CACHE.clear()
         snap = native(bundle=bundle, action="scan")
-        hits = [t for t in snap["controls"] if query=="*" or
+        hits = [t for t in snap["controls"] if query=="*" or (query=="actions" and t.get("supported")) or
                 query.casefold() in (t["role"]+" "+t["name"]).casefold()]
         rows = []
         for t in hits[:32]:
             ref = secrets.token_hex(5)
             CACHE[ref] = (time.monotonic()+120,t)
-            rows.append({"ref":ref,"role":t["role"],"name":t["name"],"link":t["link"]})
+            rows.append({"ref":ref,"role":t["role"],"name":t["name"],"link":t["link"],
+                         "actions":t.get("supported",[]),"state":t.get("state")})
         return {"limited":snap["limited"] or len(hits)>32,"matches":rows}
 
     def act(ref, action, value=None):
@@ -35,9 +36,11 @@ def register(tool, run, approve):
         expires, t = item
         if action == "press" and t["role"] not in PRESS or action == "fill" and t["role"] not in FIELDS:
             raise ValueError("Wrong control role")
-        details = {k:v for k,v in t.items() if k!="path" and v}
+        if "supported" in t and action not in t["supported"]:
+            raise ValueError("Action not advertised by this control. Scan again.")
+        details = {k:v for k,v in t.items() if k not in {"path","supported","identifier"} and v is not None and v!=""}
         if value is not None:
-            details["replacement"] = value
+            details["desired" if action=="toggle" else "replacement"] = value
         try:
             approve("ax_"+action, details)
         except Exception as e:
@@ -61,3 +64,27 @@ def register(tool, run, approve):
     def ax_fill(ref,text):
         """Replace an ordinary named text field from latest ax_find. Never enter secrets."""
         return act(ref,"fill",text)
+
+    @tool(ref=10,state=3)
+    def ax_toggle(ref,state):
+        """Set a checkbox or switch on or off and verify the desired state."""
+        if state not in ("on","off"):
+            raise ValueError("Expected on or off")
+        return act(ref,"toggle",state)
+
+    @tool(ref=10,direction=9)
+    def ax_adjust(ref,direction):
+        """Move an accessible slider or stepper by one increment or decrement."""
+        if direction not in ("increment","decrement"):
+            raise ValueError("Choose increment or decrement")
+        return act(ref,direction)
+
+    @tool(ref=10)
+    def ax_select(ref):
+        """Select a named row, cell or tab and verify selection."""
+        return act(ref,"select")
+
+    @tool(ref=10)
+    def ax_menu(ref):
+        """Ask the target control to show its contextual menu."""
+        return act(ref,"menu")

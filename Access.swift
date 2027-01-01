@@ -30,6 +30,25 @@ func emit<T: Encodable>(_ result: T) {
     guard let data = try? JSONEncoder().encode(result) else { fail("Encoding error") }
     FileHandle.standardOutput.write(data)
 }
+func canWrite(_ el: AXUIElement, _ key: String) -> Bool {
+    var result: DarwinBoolean = false
+    return AXUIElementIsAttributeSettable(el,key as CFString,&result) == .success && result.boolValue
+}
+func actions(_ el: AXUIElement) -> [String] {
+    var names: CFArray?
+    guard AXUIElementCopyActionNames(el,&names) == .success else { return [] }
+    return names as? [String] ?? []
+}
+func numeric(_ el: AXUIElement) -> Double? {
+    return (attr(el,"AXValue") as? NSNumber)?.doubleValue
+}
+func waitUntil(_ test: () -> Bool) -> Bool {
+    for _ in 0..<15 {
+        if test() { return true }
+        Thread.sleep(forTimeInterval:0.07)
+    }
+    return test()
+}
 struct Target: Codable {
     let bundle: String
     let pid: Int32
@@ -39,6 +58,9 @@ struct Target: Codable {
     let role: String
     let name: String
     let link: String
+    let supported: [String]
+    let state: Double?
+    let identifier: String
 }
 struct Input: Decodable {
     let bundle: String
@@ -71,13 +93,35 @@ func secure(_ el: AXUIElement) -> Bool {
     return text(el,"AXSubrole").lowercased().contains("secure") ||
         (attr(el,"AXProtectedContent") as? Bool == true)
 }
-let pressRoles = ["AXButton","AXLink","AXCheckBox","AXRadioButton","AXMenuButton","AXPopUpButton","AXDisclosureTriangle"]
+let pressRoles = ["AXButton","AXLink","AXCheckBox","AXRadioButton","AXMenuButton","AXPopUpButton","AXDisclosureTriangle","AXSwitch","AXTab"]
 let fieldRoles = ["AXTextField","AXTextArea","AXComboBox"]
-let roles = pressRoles + fieldRoles + ["AXStaticText","AXHeading","AXWebArea","AXGroup","AXRow","AXCell","AXImage"]
+let adjustRoles = ["AXSlider","AXIncrementor"]
+let toggleRoles = ["AXCheckBox","AXSwitch"]
+let selectRoles = ["AXRow","AXCell","AXTab"]
+let roles = pressRoles + fieldRoles + adjustRoles + ["AXStaticText","AXHeading","AXWebArea","AXGroup","AXRow","AXCell","AXImage"]
 func target(_ el: AXUIElement, _ path: [Int], _ page: String) -> Target {
     let role = text(el,"AXRole")
+    let name = label(el,role)
+    var supported = [String]()
+    let state = (toggleRoles + adjustRoles).contains(role) ? numeric(el) : nil
+    if !name.isEmpty && attr(el,"AXEnabled") as? Bool == true {
+        let available = actions(el)
+        if pressRoles.contains(role) && available.contains("AXPress") {
+            supported.append("press")
+            if toggleRoles.contains(role) && state != nil { supported.append("toggle") }
+        }
+        if fieldRoles.contains(role) && canWrite(el,"AXValue") { supported.append("fill") }
+        if selectRoles.contains(role) && canWrite(el,"AXSelected") { supported.append("select") }
+        if available.contains("AXScrollToVisible") { supported.append("reveal") }
+        if available.contains("AXShowMenu") { supported.append("menu") }
+        if adjustRoles.contains(role) && state != nil {
+            if available.contains("AXIncrement") { supported.append("increment") }
+            if available.contains("AXDecrement") { supported.append("decrement") }
+        }
+    }
     return Target(bundle:input.bundle,pid:app.processIdentifier,window:title,page:page,path:path,
-                  role:role,name:label(el,role),link:role == "AXLink" ? url(el) : "")
+                  role:role,name:name,link:role == "AXLink" ? url(el) : "",supported:supported,
+                  state:state,identifier:text(el,"AXIdentifier"))
 }
 if input.action == "scan" {
     var rows = [Target]()
@@ -115,9 +159,33 @@ if input.action == "scan" {
     }
     let now = target(current,old.path,page)
     guard CFEqual(win,firstWindow()), text(win,"AXTitle") == title, now.role == old.role,
-          now.name == old.name, page == old.page, now.link == old.link,
+          now.name == old.name, page == old.page, now.link == old.link, now.identifier == old.identifier,
+          now.state == old.state, now.supported.contains(input.action),
           attr(current,"AXEnabled") as? Bool == true else { fail("Target changed or disabled. Scan again.") }
     switch input.action {
+    case "toggle":
+        guard let value = input.value, ["on","off"].contains(value) else { fail("Choose on or off") }
+        let wanted: Double = value == "on" ? 1 : 0
+        if numeric(current) != wanted {
+            guard AXUIElementPerformAction(current,"AXPress" as CFString) == .success else { fail("Toggle unavailable") }
+        }
+        emit(["verified":waitUntil { numeric(current) == wanted }])
+    case "select":
+        if attr(current,"AXSelected") as? Bool != true {
+            guard AXUIElementSetAttributeValue(current,"AXSelected" as CFString,kCFBooleanTrue) == .success else { fail("Selection unavailable") }
+        }
+        emit(["verified":waitUntil { attr(current,"AXSelected") as? Bool == true }])
+    case "increment", "decrement":
+        let up = input.action == "increment"
+        let op = up ? "AXIncrement" : "AXDecrement"
+        guard let before = now.state, AXUIElementPerformAction(current,op as CFString) == .success else { fail("Adjustment unavailable") }
+        emit(["verified":waitUntil {
+            guard let after = numeric(current) else { return false }
+            return up ? after > before : after < before
+        }])
+    case "menu":
+        guard AXUIElementPerformAction(current,"AXShowMenu" as CFString) == .success else { fail("Menu unavailable") }
+        emit(["status":"Context menu requested"])
     case "press":
         guard pressRoles.contains(old.role), AXUIElementPerformAction(current,"AXPress" as CFString) == .success else { fail("Press unavailable") }
         emit(["status":"Press requested. Inspect the result before claiming success."])
@@ -127,7 +195,7 @@ if input.action == "scan" {
     case "fill":
         guard fieldRoles.contains(old.role), let value = input.value,
               AXUIElementSetAttributeValue(current,"AXValue" as CFString,value as CFString) == .success else { fail("Cannot set field") }
-        emit(["verified":text(current,"AXValue") == value])
+        emit(["verified":waitUntil { text(current,"AXValue") == value }])
     default: fail("Unknown operation")
     }
 }

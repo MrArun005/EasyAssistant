@@ -4,7 +4,8 @@ import re
 
 REUSABLE = set("""apps_open preferences settings_open files_search health network_status
 development_status system_info invoice_export chrome_tabs windows_list front_menu
-update_history menu_items shortcuts_list""".split())
+update_history menu_items shortcuts_list displays audio_devices running_apps
+permissions_status wifi_status power_status volumes process_usage backup_status print_jobs""".split())
 
 
 def table(memory):

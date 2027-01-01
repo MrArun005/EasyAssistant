@@ -127,7 +127,8 @@ def speak(message):
 
 
 def approve(name, args):
-    preview = json.dumps(args, ensure_ascii=True)
+    hint = controls.WARNINGS.get(name, "")
+    preview = (hint+"\n" if hint else "") + json.dumps(args, ensure_ascii=True)
     if len(preview) > 1400:
         raise ValueError("Action too long to review")
     run("/usr/bin/osascript", "-e", '''
@@ -303,6 +304,8 @@ import access
 access.register(tool, run, lambda name, args: approve(name, args))
 desktop.register(tool, run, document, memory)
 
+import controls
+controls.register(tool, lambda *a,**kw: run(*a,**kw), TOOLS)
 import workflows
 import invoices
 
@@ -355,7 +358,7 @@ def screen_analyze(question):
 
 workflows.register(tool,memory,lambda n,a:invoke(n,a),lambda n,a:approve(n,a))
 
-READ_ONLY = set("""screen_analyze workflow_list ax_find apps_list windows_list front_menu files_search system_info ui_inspect
+READ_ONLY = controls.READS | set("""screen_analyze workflow_list ax_find apps_list windows_list front_menu files_search system_info ui_inspect
 screen_read files_read recall shortcuts_list chrome_tabs menu_items health services_list
 network_status update_history development_status""".split())
 REVIEW = set(TOOLS) - {"apps_list", "system_info", "health", "development_status", "speak"}
@@ -376,7 +379,7 @@ def validate(name, args):
 
 def invoke(name, args):
     fn = validate(name, args)
-    if name in REVIEW and name not in {"ax_press","ax_fill","ax_reveal"}:
+    if name in REVIEW and name not in {"ax_press","ax_fill","ax_reveal","ax_toggle","ax_adjust","ax_select","ax_menu"}:
         try:
             approve(name, args)
         except Exception as error:
@@ -409,7 +412,7 @@ def reply(req):
         v = params.get("protocolVersion")
         result = {"protocolVersion": v if v in versions else versions[0],
                   "capabilities": {"tools": {"listChanged": False}},
-                  "serverInfo": {"name": "maclocal", "version": "0.5.0"}}
+                  "serverInfo": {"name": "maclocal", "version": "0.6.0"}}
     elif method == "ping":
         result = {}
     elif method == "tools/list":
@@ -418,7 +421,8 @@ def reply(req):
         try:
             data = invoke(params.get("name"), params.get("arguments", {}))
             body = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)
-            failed = False
+            failed = isinstance(data, dict) and any(
+                data.get(k) is False for k in ("verified", "closed", "focused"))
         except Exception as exc:
             body, failed = str(exc), True
         result = {"content": [{"type": "text", "text": body}], "isError": failed}

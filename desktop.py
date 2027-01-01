@@ -42,7 +42,7 @@ def register(tool, run, document, memory):
         """Focus, minimize or restore one exact named window. Use lowercase action."""
         if action not in ("focus", "minimize", "restore"):
             raise ValueError("Choose focus, minimize or restore")
-        return osa('''
+        state = osa('''
 set op to item 1 of argv
 set appName to item 2 of argv
 set winTitle to item 3 of argv
@@ -58,8 +58,14 @@ tell application "System Events"
         set frontmost of proc to true
         perform action "AXRaise" of win
     end if
-    return {name of win, value of attribute "AXMinimized" of win, frontmost of proc}
+    delay 0.2
+    set isMinimized to value of attribute "AXMinimized" of win
+    if op is "focus" then
+        return (not isMinimized) and (frontmost of proc) and (name of window 1 of proc is winTitle)
+    end if
+    return isMinimized is (op is "minimize")
 end tell''', action, app, title)
+        return {"action":action,"verified":state.lower()=="true"}
 
     @tool(app=150, menu=100)
     def menu_items(app, menu):
@@ -76,20 +82,28 @@ end tell''', app, menu)
     @tool(setting=12, value=8)
     def preferences(setting, value):
         """Set volume 0..100, mute on/off or dark on/off. Use get to read."""
+        def checked(script):
+            observed = osa(script)
+            if value != "get":
+                expected = {"on": "true", "off": "false"}.get(value, value)
+                if observed.strip().lower() != expected:
+                    raise RuntimeError(f"{setting} requested {value}, observed {observed!r}. Check the setting before continuing.")
+            return observed
+
         if setting == "volume":
             if value != "get" and not re.fullmatch(r"100|[1-9]?[0-9]", value):
                 raise ValueError("Volume range is 0 to 100")
-            return osa(("" if value == "get" else "set volume output volume "+value+"\n")+
+            return checked(("" if value == "get" else "set volume output volume "+value+"\n")+
                        "return output volume of (get volume settings)")
         if value not in ("on", "off", "get"):
             raise ValueError("Use on, off or get")
         if setting == "mute":
-            return osa({"on":"set volume with output muted\n", "off":"set volume without output muted\n",
+            return checked({"on":"set volume with output muted\n", "off":"set volume without output muted\n",
                         "get":""}[value]+"return output muted of (get volume settings)")
         if setting != "dark":
             raise ValueError("Choose dark, mute or volume")
         change = "" if value == "get" else "set dark mode to "+str(value == "on").lower()+"\n"
-        return osa('tell application "System Events" to tell appearance preferences\n'+change+
+        return checked('tell application "System Events" to tell appearance preferences\n'+change+
                    "return dark mode\nend tell")
 
     @tool(panel=24)
@@ -132,9 +146,16 @@ end tell''', app, menu)
         before = run("/usr/bin/pmset","-g","custom")
         osa('do shell script "/usr/bin/pmset -c displaysleep '+minutes+'" with administrator privileges')
         after = run("/usr/bin/pmset","-g","custom")
-        ac = after.partition("AC Power:")[2]
-        return dict(previous=before, current=after, verified=bool(re.search(
-            r"(?m)^\s*displaysleep\s+"+minutes+r"\s*$",ac)))
+        # Do not accept the same interval from Battery or UPS.
+        in_ac = False
+        readings = []
+        for line in after.splitlines():
+            line = line.strip()
+            if line.endswith(":"):
+                in_ac = line == "AC Power:"
+            elif in_ac and line.split()[:1] == ["displaysleep"]:
+                readings.append(line.split()[1:])
+        return dict(previous=before, current=after, verified=readings == [[minutes]])
 
     @tool(path=400)
     def finder_reveal(path):
@@ -202,7 +223,7 @@ end tell''', app, menu)
         """Move and resize an exact titled window using integer screen points."""
         if not all(re.fullmatch("-?[0-9]+",v) for v in (x,y,width,height)) or min(int(width),int(height)) < 120:
             raise ValueError("Expected integer coordinates and dimensions at least 120")
-        return osa('''
+        observed = osa('''
 set appName to item 1 of argv
 set winTitle to item 2 of argv
 set coords to {(item 3 of argv) as integer, (item 4 of argv) as integer}
@@ -216,8 +237,16 @@ tell application "System Events"
     set win to item 1 of wins
     set position of win to coords
     set size of win to dims
-    return {position of win, size of win}
+    set {actualX, actualY} to position of win
+    set {actualWidth, actualHeight} to size of win
+    return {actualX, actualY, actualWidth, actualHeight}
 end tell''', app, title, x, y, width, height)
+        expected = tuple(map(int, (x, y, width, height)))
+        fields = [item.strip() for item in observed.split(",")]
+        if (len(fields) != 4 or not all(re.fullmatch("-?[0-9]+", item) for item in fields)
+                or tuple(map(int, fields)) != expected):
+            raise RuntimeError(f"Window requested {expected}, observed {observed!r}. Check the window before continuing.")
+        return observed
 
     @tool(folder=240)
     def folder_create(folder):

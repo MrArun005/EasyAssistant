@@ -1,6 +1,25 @@
-# EasyAssistant 0.6
+# EasyAssistant 0.7
 
 The macOS app is currently named MacLocal.
+## Screen-aware requests
+
+In **Type a request** or **Start speaking**, select **Read screen text during this task** for Apple Vision OCR or **See screen images during this task** for visual analysis. Ask about the visible app or give it a goal. Screen context starts off and resets with every request. The menu shows ◉ Screen on while the option is enabled. For the console use `python3 assistant.py --screen text` or `python3 assistant.py --screen vision`.
+
+For general planner requests, the assistant samples the primary display at the start and after changing actions. It replaces older observations and stops after five samples or three minutes. It does not continuously record video. **Stop after current step** prevents subsequent samples. Preview and fixed commands skip automatic sampling. The standalone `Read my screen` command performs one reviewed OCR read without Ollama. Image mode defaults to the local `gemma3:4b` model. Install it with `ollama pull gemma3:4b` before disconnecting.
+
+Close sensitive windows and notifications first. Screen capture includes everything visible on the primary display. Images use temporary files removed on ordinary completion. OCR text or local visual descriptions are included in local model context. Enable Screen Recording only for the intended host and disable Ollama cloud features. Model interpretations may be inaccurate. A control still needs a separate action and review.
+
+## How a task runs
+
+[Operating brief](PRODUCT.md) · [All MCP tools](TOOLS.md)
+
+- Enter **Preview** followed by a request for a proposed sequence. Preview can use local Ollama for planning but never dispatches tools or saves a recipe. `Preview /wifi_power off` works without a model. Running a normal request afterward starts a fresh plan.
+- The planner must ground device, display, tab, volume and process IDs in unique recent observations. These expire after 90 seconds or another change. Direct commands resolve names explicitly. A missing or ambiguous match stops the operation.
+- Use **Stop after current step** to cancel subsequent operations. If a review dialog is open choose Cancel. An in-flight system call can finish. A stop does not undo completed actions.
+- **Activity** separates reads, verified changes, requests without independent proof, denials and interruptions. Per-request activity lives in memory. MCP results include this information in `_meta` under `easyassistant/activity`. An action may have partially completed if it was interrupted. Check the target before running it again.
+- Changes use an exclusive lock in ~/.maclocal for each tool call. The lock releases when that call or process ends. Other apps and people can still modify the same state. App activation checks the path, bundle and launch state. Device changes and file creation check the resulting state. Commands like a generic context-menu request cannot establish an application-specific outcome.
+- Teach a reusable sequence with `learn <name> | <request>` or end the request with `remember this workflow as <name>`. Stored recipes support a restricted set of actions. Fields of all saved steps are checked before replay. Each step still uses live review.
+
 ## System controls
 
 After building, open **MacLocal → System controls**. Pick a read-only report or use **Type a request** or **Start speaking** to enter one of these commands. Exact phrases and slash commands work offline without Ollama. Free-form requests use the local planner. All changes below require review.

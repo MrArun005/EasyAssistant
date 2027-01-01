@@ -1,5 +1,6 @@
 """Offline, newline-delimited MCP over stdio. Python 3.9+."""
 import json
+import execution
 from contextlib import closing
 import os
 from pathlib import Path
@@ -62,8 +63,14 @@ def apps_open(app):
                (a["name"].casefold(), a["id"].casefold())]
     if len(matches) != 1:
         raise ValueError("Expected one matching app. Check apps_list for its exact name or ID.")
-    run("/usr/bin/open", matches[0]["path"])
-    return {"launch_requested": matches[0]["name"]}
+    selected = matches[0]
+    helper = Path(__file__).resolve().with_name("mac-control")
+    if not os.access(helper,os.X_OK):
+        raise RuntimeError("Run build.command to enable verified app launches.")
+    run("/usr/bin/open", selected["path"])
+    observed = json.loads(run(str(helper),data=json.dumps(
+        dict(operation="launch_check", bundle=selected["id"],path=selected["path"]))))
+    return {"app":selected["name"],"bundle":selected["id"],"verified":observed.get("verified") is True}
 
 
 @tool()
@@ -128,6 +135,7 @@ def speak(message):
 
 
 def approve(name, args):
+    execution.checkpoint()
     hint = controls.WARNINGS.get(name, "")
     preview = (hint+"\n" if hint else "") + json.dumps(args, ensure_ascii=True)
     if len(preview) > 1400:
@@ -137,6 +145,7 @@ on run argv
     display dialog (item 1 of argv) with title "MacLocal • Review action" buttons {"Cancel", "Allow once"} default button "Cancel" cancel button "Cancel" giving up after 60
     if (gave up of result) then error "Timed out"
 end run''', "Approve " + name + "?\n" + preview)
+    execution.checkpoint()
 
 
 def ui(mode, app, label="", payload=""):
@@ -257,8 +266,11 @@ def files_read(path):
 @tool(path=240, text=900)
 def files_create(path, text):
     """Create a new short TXT or MD note under the search folder. Never overwrite."""
-    with document(path, True).open("x", encoding="utf8") as f:
+    p = document(path,True)
+    with p.open("x", encoding="utf8") as f:
         f.write(text)
+    if p.read_bytes()!=text.encode("utf-8"):
+        raise RuntimeError("File was created but content could not be verified. Inspect it before retrying.")
     return "Created " + path
 
 
@@ -276,6 +288,8 @@ def remember(note):
     """Save an explicit preference locally only when requested."""
     with closing(memory()) as db, db:
         db.execute("INSERT OR IGNORE INTO notes VALUES (?)", (note,))
+        if not db.execute("SELECT 1 FROM notes WHERE body=?", (note,)).fetchone():
+            raise RuntimeError("Preference could not be verified")
     return "Saved"
 
 
@@ -314,7 +328,7 @@ import invoices
 def correct_invoice(filename):
     reply = run("/usr/bin/osascript","-e", """
 on run argv
-    set msg to "Check the original invoice " & (item 1 of argv) & return & "Enter vendor | invoice number | date | currency and amount" & return & "Example: Acme | 0007 | 2026-05-20 | USD 42.50"
+    set msg to "Check the original invoice " & (item 1 of argv) & return & "Enter vendor | invoice number | date | currency and amount" & return & "Example: Acme | 0007 | 20.7.05-20 | USD 42.50"
     return text returned of (display dialog msg default answer "" with title "Invoice needs review" buttons {"Cancel","Review"} default button "Review" cancel button "Cancel")
 end run""", "· "+filename)
     parts = [s.strip() for s in reply.split("|")]
@@ -337,7 +351,7 @@ def screen_analyze(question):
     import http.client
     import base64
     import tempfile
-    model = os.environ.get("MACLOCAL_VISION","")
+    model = os.environ.get("MACLOCAL_VISION","gemma3:4b")
     if not model or "cloud" in model.lower() or "/" in model:
         raise ValueError("Configure a local MACLOCAL_VISION model first")
     with tempfile.TemporaryDirectory() as tmp:
@@ -357,7 +371,7 @@ def screen_analyze(question):
         conn.close()
 
 
-workflows.register(tool,memory,lambda n,a:invoke(n,a),lambda n,a:approve(n,a))
+workflows.register(tool,memory,lambda n,a:invoke(n,a),lambda n,a:approve(n,a),lambda n,a:validate(n,a))
 
 READ_ONLY = controls.READS | set("""screen_analyze workflow_list ax_find apps_list windows_list front_menu files_search system_info ui_inspect
 screen_read files_read recall shortcuts_list chrome_tabs menu_items health services_list
@@ -380,11 +394,18 @@ def validate(name, args):
 
 def invoke(name, args):
     fn = validate(name, args)
+    return execution.perform(name,args,lambda: _approved_call(name,args,fn),READ_ONLY)
+
+
+def _approved_call(name,args,fn):
     if name in REVIEW and name not in {"ax_press","ax_fill","ax_reveal","ax_toggle","ax_adjust","ax_select","ax_menu"}:
         try:
             approve(name, args)
+        except execution.Stopped:
+            raise
         except Exception as error:
             raise PermissionError("Action not approved. Stopping.") from error
+    execution.checkpoint()
     return fn(**args)
 
 
@@ -392,6 +413,7 @@ def catalog():
     for name, (fn, fields) in TOOLS.items():
         props = {k: {"type": "string", "minLength": 1, "maxLength": v} for k,v in fields.items()}
         yield {"name": name, "description": fn.__doc__,
+               "annotations":{"readOnlyHint":name in READ_ONLY},
                "inputSchema": {"type": "object", "properties": props,
                                "required": list(fields), "additionalProperties": False}}
 
@@ -413,20 +435,22 @@ def reply(req):
         v = params.get("protocolVersion")
         result = {"protocolVersion": v if v in versions else versions[0],
                   "capabilities": {"tools": {"listChanged": False}},
-                  "serverInfo": {"name": "maclocal", "version": "0.6.0"}}
+                  "serverInfo": {"name": "maclocal", "version": "0.7.0"}}
     elif method == "ping":
         result = {}
     elif method == "tools/list":
         result = {"tools": list(catalog())}
     elif method == "tools/call":
         try:
-            data = invoke(params.get("name"), params.get("arguments", {}))
+            with execution.scope() as state:
+                data = invoke(params.get("name"), params.get("arguments", {}))
             body = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)
             failed = isinstance(data, dict) and any(
                 data.get(k) is False for k in ("verified", "closed", "focused"))
         except Exception as exc:
             body, failed = str(exc), True
-        result = {"content": [{"type": "text", "text": body}], "isError": failed}
+        result = {"content": [{"type": "text", "text": body}], "isError": failed,
+                  "_meta":{"easyassistant/activity":state.events}}
     else:
         return error(-32601, "Method not found")
     return dict(base, result=result)

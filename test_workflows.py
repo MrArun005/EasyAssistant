@@ -34,8 +34,14 @@ class InvoiceWorkflow(TestCase):
         self.addCleanup(review.stop)
 
     def test_replay(self):
-        with patch.dict(server.TOOLS,apps_open=(lambda app:"opened",{"app":200})):
-            result = assistant.ask("Open Chrome, find my latest downloaded invoice, extract the information, organize it into a spreadsheet, and remember this workflow for next time.")
+        with patch.dict(server.TOOLS,apps_open=(lambda app:{"verified":True},{"app":200})):
+            # Exercise the normal planner, not a literal match for the example sentence.
+            plan = [{"tool":"apps_open","arguments":{"app":"Google Chrome"}},
+                    {"tool":"invoice_export","arguments":{"filename":"latest"}},
+                    {"answer":"Invoice verified"}]
+            with patch.object(assistant,"model",side_effect=plan) as local:
+                result = assistant.ask("Open Chrome, find my latest downloaded invoice, extract the information, organize it into a spreadsheet, and remember this workflow as invoices.")
+                self.assertEqual(local.call_count,3)
             self.assertIn("verified",result)
             self.assertIn("invoices",assistant.ask("list workflows"))
             self.assertIn("already exported",assistant.ask("run workflow invoices"))

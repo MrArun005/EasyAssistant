@@ -1,4 +1,5 @@
 import json
+import tempfile
 from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch, Mock
@@ -10,6 +11,11 @@ import server
 
 class OSControls(TestCase):
     def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        home = patch.dict("os.environ",HOME=tmp.name)
+        home.start()
+        self.addCleanup(home.stop)
         review = patch.object(server, "approve")
         self.review = review.start()
         self.addCleanup(review.stop)

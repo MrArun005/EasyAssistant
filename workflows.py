@@ -15,18 +15,28 @@ def table(memory):
     return db
 
 
+def preflight_name(memory, name):
+    name = name.strip().lower()
+    if not re.fullmatch(r"[\w -]{1,50}",name):
+        raise ValueError("Use a short workflow name")
+    with closing(table(memory)) as db, db:
+        if db.execute("SELECT 1 FROM recipes WHERE name=?",(name,)).fetchone():
+            raise ValueError("Name already in use. Choose another name.")
+
+
 def save(memory, approve, name, steps):
     name = name.strip().lower()
     if not re.fullmatch(r"[\w -]{1,50}",name) or not 1 <= len(steps) <= 10:
         raise ValueError("Use a short workflow name and 1 to 10 steps")
     if any(n not in REUSABLE for n,a in steps):
         raise ValueError("Completed request contains actions unsuitable for replay. No workflow saved.")
+    preflight_name(memory,name)
     approve("Remember workflow",{"name":name,"steps":steps})
     with closing(table(memory)) as db, db:
         db.execute("INSERT INTO recipes VALUES (?,?)",(name,json.dumps(steps)))
 
 
-def register(tool, memory, invoke, approve):
+def register(tool, memory, invoke, approve, validate):
     @tool()
     def workflow_list():
         """List saved workflows by name."""
@@ -43,6 +53,8 @@ def register(tool, memory, invoke, approve):
         steps = json.loads(row[0])
         if not 1 <= len(steps) <= 10 or any(n not in REUSABLE for n,a in steps):
             raise ValueError("Invalid workflow")
+        for n,a in steps:
+            validate(n,a)
         approve("Replay workflow",{"steps":steps})
         results = []
         for n,a in steps:

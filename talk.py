@@ -28,7 +28,7 @@ while True:
             print(*result, sep="\n")
             summary = f"{len(result)} results"
         elif command == "open":
-            summary = "Opening " + result["launch_requested"]
+            summary = ("Running " if result["verified"] else "Could not verify ") + result["app"]
         else:
             summary = str(result)
         print(summary)

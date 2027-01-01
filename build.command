@@ -31,7 +31,7 @@ xcrun clang "${archflags[@]}" -fobjc-arc -fblocks -O2 -mmacosx-version-min=14.0 
     -framework AppKit -framework CoreAudio -framework ApplicationServices -framework CoreWLAN \
     -framework IOBluetooth -framework CoreGraphics -framework Foundation \
     -Wl,-sectcreate,__TEXT,__info_plist,Helper.plist
-cp direct.py controls.py mac-control check-controls invoices.py workflows.py access.py access-helper assistant.py server.py desktop.py chrome.js reader "$res/"
+cp observation.py execution.py direct.py controls.py mac-control check-controls invoices.py workflows.py access.py access-helper assistant.py server.py desktop.py chrome.js reader "$res/"
 python3 - "$res/launch" <<'PY'
 import os, sys, shlex
 with open(sys.argv[1], 'w') as script:
@@ -57,7 +57,7 @@ cat > "$app/Contents/Info.plist" <<'XML'
 <key>CFBundleExecutable</key><string>MacLocal</string>
 <key>CFBundleIdentifier</key><string>local.maclocal.assistant</string>
 <key>CFBundleName</key><string>MacLocal</string>
-<key>CFBundleVersion</key><string>6</string>
+<key>CFBundleVersion</key><string>7</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSUIElement</key><true/>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Inspect and connect paired devices on request.</string>

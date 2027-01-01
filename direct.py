@@ -4,6 +4,7 @@ import re
 import shlex
 
 QUERIES = {
+    "read my screen":"screen_read", "read the screen":"screen_read",
     "running apps": "running_apps", "audio devices": "audio_devices",
     "displays": "displays", "wi-fi status": "wifi_status", "wifi status": "wifi_status",
     "bluetooth devices": "bluetooth_devices", "power status": "power_status",

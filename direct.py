@@ -28,6 +28,23 @@ def unique(rows, name, *fields):
     return matches[0]
 
 
+def setting(text):
+    """Turn one plain settings phrase into a call, or return None."""
+    text = re.sub(r"^turn (on|off) (.+)$",r"turn \2 \1",text.strip())
+    if text in ("mute","unmute"):
+        return "preferences",{"setting":"mute","value":"on" if text=="mute" else "off"}
+    match = re.fullmatch(r"(?:turn )?(wi[ -]?fi|dark mode|mute) (on|off)",text)
+    if match:
+        name, value = match.groups()
+        if name.startswith("wi"):
+            return "wifi_power",{"state":value}
+        return "preferences",{"setting":name.split()[0],"value":value}
+    match = re.fullmatch(r"(?:set )?(?:the )?volume (?:to )?([0-9]{1,3})%?",text)
+    if match and int(match[1])<=100:
+        return "preferences",{"setting":"volume","value":match[1]}
+    return None
+
+
 def route(command, invoke, tools):
     """Return None for a general planner request."""
     phrase = command.strip()
@@ -47,25 +64,24 @@ def route(command, invoke, tools):
         if len(parts)-1 != len(fields):
             raise ValueError("Expected /"+name+" "+" ".join(fields))
         return run(name,**dict(zip(fields,parts[1:])))
-    if normalized in ("mute","unmute"):
-        return run("preferences",setting="mute",value="on" if normalized=="mute" else "off")
+    # Every part must be a known setting, or the whole request goes to the planner.
+    calls = [setting(part) for part in re.split(r",? and |, ",normalized.rstrip("."))]
+    if all(calls):
+        results = [run(name,**args) for name,args in calls]
+        return results[0] if len(results)==1 else results
+    if re.fullmatch(r"(?:how much battery (?:is left|do i have(?: left)?)|(?:what(?:'s| is) my )?battery(?: level)?)\??",normalized):
+        return run("health")["battery"]
+    match = re.fullmatch(r"(?:please )?quit ([^,|]{1,60}?)(?: for me)?(?: please)?\.?",phrase,re.I)
+    if match and not match[1].casefold().startswith("app "):
+        apps = [a for a in run("running_apps") if a["name"].casefold()==match[1].casefold()]
+        if len(apps)==1:
+            return run("app_control",pid=apps[0]["pid"],bundle=apps[0]["bundle"],action="quit")
     match = re.fullmatch(r"(?:open|launch|start) ([^,|]{1,60})",phrase,re.I)
     if match:
         # Only a whole app name counts. "Open Notes and ..." still goes to the planner.
         apps = [a for a in run("apps_list",query=match[1]) if a["name"].casefold()==match[1].casefold()]
         if len(apps)==1:
             return run("apps_open",app=apps[0]["id"])
-    # Accept "turn off wifi" as well as "turn wifi off".
-    normalized = re.sub(r"^turn (on|off) (.+)$",r"turn \2 \1",normalized)
-    match = re.fullmatch(r"(?:turn )?(wi[ -]?fi|dark mode|mute) (on|off)",normalized)
-    if match:
-        setting, value = match.groups()
-        if setting.startswith("wi"):
-            return run("wifi_power",state=value)
-        return run("preferences",setting=setting.split()[0],value=value)
-    match = re.fullmatch(r"(?:set )?(?:the )?volume (?:to )?([0-9]{1,3})%?",normalized)
-    if match:
-        return run("preferences",setting="volume",value=match[1])
     match = re.fullmatch(r"dock (autohide|magnification) (on|off|get)",normalized)
     if match:
         return run("dock_preference",setting=match[1],state=match[2])

@@ -49,7 +49,9 @@ class Mac:
         return "Google Chrome\n  Demo\nTextEdit\n  Draft\n"
 
     def files_search(self, query):
-        return [f for f in self.files if query.casefold() in f.casefold()]
+        names = [f for f in self.files if query.casefold() in f.casefold()]
+        words = query.casefold().split()
+        return names or [f for f, text in self.files.items() if words and all(w in (f+text).casefold() for w in words)]
 
     def files_read(self, path):
         if path not in self.files:

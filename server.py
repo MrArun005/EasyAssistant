@@ -7,6 +7,7 @@ from pathlib import Path
 import plistlib
 import subprocess
 import sys
+import time
 
 ROOTS = [Path(p) for p in ("/Applications", "/System/Applications",
                            "/System/Library/CoreServices/Applications", Path.home()/"Applications")]
@@ -107,19 +108,40 @@ end tell''')
 
 @tool(query=120)
 def files_search(query):
-    """Find up to 40 matching filenames in MACLOCAL_ROOT (default ~/Documents)."""
+    """Find up to 40 files in MACLOCAL_ROOT (default ~/Documents) by name. If no name matches, find text files that contain every word."""
     root = Path(os.environ.get("MACLOCAL_ROOT", "~/Documents")).expanduser().resolve(strict=True)
     if not root.is_dir():
         raise ValueError("Choose a directory for MACLOCAL_ROOT.")
-    hits = []
+    hits, notes = [], []
     for folder, dirs, files in os.walk(root):
         dirs[:] = sorted(d for d in dirs if not d.startswith(".") and not d.endswith(".app"))
         for name in sorted(files):
             path = Path(folder)/name
-            if not name.startswith(".") and query.casefold() in name.casefold() and not path.is_symlink():
+            if name.startswith(".") or path.is_symlink():
+                continue
+            if query.casefold() in name.casefold():
                 hits.append(str(path.relative_to(root)))
                 if len(hits) == 40:
                     return hits
+            elif path.suffix.lower() in (".md", ".txt", ".csv", ".json") and len(notes) < 2000:
+                notes.append(path)
+    words = query.casefold().split()
+    if hits or not words or query == "*":
+        return hits
+    until = time.monotonic()+3
+    for path in notes:
+        if time.monotonic() > until or len(hits) == 10:
+            break
+        try:
+            info = path.stat()
+            # Reading an iCloud placeholder would download it, so skip those.
+            if info.st_size > 1_000_000 or getattr(info, "st_flags", 0) & 0x40000000 or not path.is_file():
+                continue
+            text = path.name.casefold()+"\n"+path.read_text(errors="replace").casefold()
+        except OSError:
+            continue
+        if all(word in text for word in words):
+            hits.append(str(path.relative_to(root)))
     return hits
 
 

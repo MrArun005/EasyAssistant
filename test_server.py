@@ -11,6 +11,16 @@ import server
 
 
 class Tests(unittest.TestCase):
+    def test_search_inside_files(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"MACLOCAL_ROOT": folder}):
+            Path(folder, "report.md").write_text("Apollo is owned by Priya")
+            Path(folder, "other.md").write_text("Lunch")
+            Path(folder, ".secret.md").write_text("Apollo")
+            Path(folder, "photo.png").write_text("Apollo")
+            self.assertEqual(server.files_search("Apollo report"), ["report.md"])
+            self.assertEqual(server.files_search("other"), ["other.md"])
+            self.assertEqual(server.files_search("Saturn"), [])
+
     def test_stdio(self):
         requests = [{"method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
                     {"method": "notifications/initialized"}, {"method": "tools/list"},

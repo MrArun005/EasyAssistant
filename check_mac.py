@@ -4,9 +4,15 @@ import json
 import http.client
 import os
 import server
+import apple
+import assistant
 
 
-def ollama():
+def brain():
+    if assistant.built_in():
+        if "error" in apple.status():
+            raise RuntimeError(apple.status()["error"])
+        return
     conn = http.client.HTTPConnection("127.0.0.1",11434,timeout=5)
     try:
         conn.request("GET","/api/tags")
@@ -20,7 +26,7 @@ def ollama():
 if __name__ == "__main__":
     if sys.platform != "darwin":
         sys.exit("Run on macOS")
-    checks = {"local model":ollama, "system":server.system_info,"health":server.TOOLS["health"][0],
+    checks = {"local model":brain, "system":server.system_info,"health":server.TOOLS["health"][0],
               "volume":lambda:server.invoke("preferences",{"setting":"volume","value":"get"}),
               "windows":lambda:server.invoke("windows_list",{})}
     if "--chrome" in sys.argv:

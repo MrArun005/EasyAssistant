@@ -12,6 +12,10 @@ for op in ("running_apps", "displays"):
 # Ensure the packaged python entrypoint resolves its own resources, without a model.
 response = subprocess.check_output([str(res / "launch")], input="/help",text=True,timeout=20)
 assert len(json.loads(response)) >= 80
+# Ready or not, the built-in model helper must say so clearly.
+brain = subprocess.run([str(res / "brain")], input='{"status":true}',capture_output=True,text=True,timeout=30)
+print("Built-in model:", brain.stdout.strip() or brain.stderr[:500])
+assert brain.returncode == 0 and set(json.loads(brain.stdout)) & {"ready","error"}
 import server
 assert server.TOOLS["process_usage"][0]("cpu")
 assert server.system_info()["memory_GiB"] > 0

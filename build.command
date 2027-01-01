@@ -27,11 +27,12 @@ build_swift reader.swift reader
 build_swift Menu.swift "$app/Contents/MacOS/MacLocal"
 build_swift Access.swift access-helper
 build_swift CheckControls.swift check-controls
+build_swift Brain.swift brain
 xcrun clang "${archflags[@]}" -fobjc-arc -fblocks -O2 -mmacosx-version-min=14.0 MacControl.m -o mac-control \
     -framework AppKit -framework CoreAudio -framework ApplicationServices -framework CoreWLAN \
     -framework IOBluetooth -framework CoreGraphics -framework Foundation \
     -Wl,-sectcreate,__TEXT,__info_plist,Helper.plist
-cp observation.py execution.py direct.py controls.py mac-control check-controls invoices.py workflows.py access.py access-helper assistant.py server.py desktop.py chrome.js reader "$res/"
+cp observation.py execution.py direct.py controls.py mac-control check-controls invoices.py workflows.py access.py access-helper apple.py brain assistant.py server.py desktop.py chrome.js reader "$res/"
 python3 - "$res/launch" <<'PY'
 import os, sys, shlex
 with open(sys.argv[1], 'w') as script:
@@ -69,6 +70,7 @@ XML
 codesign --force --sign - "$res/mac-control"
 codesign --force --sign - "$res/check-controls"
 codesign --force --sign - "$res/reader"
+codesign --force --sign - "$res/brain"
 codesign --force --sign - "$res/access-helper"
 codesign --force --sign - "$app"
 codesign --verify --deep "$app"

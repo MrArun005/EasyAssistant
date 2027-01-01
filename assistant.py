@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import re
+import apple
 import direct
 import execution
 import observation
@@ -90,6 +91,12 @@ LOOKUP = {name: listing for name, (listing, _) in execution.TARGETS.items()}
 LOOKUP.update(window_control="windows_list", window_place="windows_list")
 
 
+def built_in():
+    """Use the model in macOS when it is ready, unless another model was chosen."""
+    name = os.getenv("MACLOCAL_MODEL", "")
+    return name == "apple" or not name and "ready" in apple.status()
+
+
 def chat(messages, **extra):
     """Send one request to local Ollama and return its message."""
     name = os.getenv("MACLOCAL_MODEL", "qwen2.5:3b")
@@ -113,6 +120,8 @@ def chat(messages, **extra):
 def propose(messages):
     """Name the tools a request would need, without calling any."""
     names = sorted(set(server.TOOLS)-HIDDEN)
+    if built_in():
+        return apple.steps(messages, names)
     schema = {"type": "object", "required": ["steps"], "properties": {"steps": {
         "type": "array", "minItems": 1, "maxItems": 12, "items": {"type": "string", "enum": names}}}}
     return json.loads(chat(messages, format=schema)["content"])
@@ -120,11 +129,13 @@ def propose(messages):
 
 def model(messages, offered=None):
     """Return one step, either {"tool", "arguments"} or {"answer"}."""
+    # Everyday tools first and in a fixed order, so Ollama can reuse that part between requests.
+    chosen = [t for t in sorted(server.catalog(), key=lambda t: (t["name"] not in CORE, t["name"]))
+              if t["name"] not in HIDDEN and (offered is None or t["name"] in offered)]
+    if built_in():
+        return apple.step(messages, chosen)
     tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
-                                               "parameters": t["inputSchema"]}}
-             # Everyday tools first and in a fixed order, so Ollama can reuse that part between requests.
-             for t in sorted(server.catalog(), key=lambda t: (t["name"] not in CORE, t["name"]))
-             if t["name"] not in HIDDEN and (offered is None or t["name"] in offered)]
+                                               "parameters": t["inputSchema"]}} for t in chosen]
     message = chat(messages, tools=tools)
     if message.get("tool_calls"):
         call = message["tool_calls"][0]["function"]
@@ -388,7 +399,7 @@ def main():
             answer = ask(question)
         except Exception as error:
             if isinstance(error, ConnectionRefusedError):
-                error = "Local model unavailable. Start Ollama or use /help for direct controls."
+                error = "No local model is ready. "+apple.status().get("error","")+" You can also start Ollama, or use /help for direct controls."
             print(f"Stopped. {error}")
             if state.events:
                 print("Activity so far. Earlier actions were not rolled back.\n"+state.summary())

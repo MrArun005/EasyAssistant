@@ -12,6 +12,7 @@ on:
         options:
           - macos-15-intel
           - macos-latest
+          - macos-26
       brain:
         description: Also test the local model on this Mac (slow)
         type: boolean
@@ -46,7 +47,7 @@ jobs:
           fi
       - name: Package the universal menu bar app
         run: |
-          for file in MacLocal.app/Contents/MacOS/MacLocal MacLocal.app/Contents/Resources/{mac-control,reader,access-helper,check-controls}; do
+          for file in MacLocal.app/Contents/MacOS/MacLocal MacLocal.app/Contents/Resources/{mac-control,reader,access-helper,check-controls,brain}; do
             lipo "$file" -verify_arch arm64 x86_64
           done
           ditto -c -k --keepParent MacLocal.app EasyAssistant-macOS.zip

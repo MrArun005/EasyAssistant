@@ -4,6 +4,7 @@ __pycache__/
 *.app/
 /access-helper
 /reader
+/brain
 .env
 /mac-control
 /check-controls

@@ -67,6 +67,11 @@ tell application "System Events"
             if (count wins) is greater than 0 then exit repeat
         end repeat
     end if
+    if (count wins) is 0 and winTitle is appName and (count windows of proc) is 1 then
+        -- Windows at the side are listed without titles, so only the app name is known.
+        set wins to every window of proc
+        set winTitle to name of item 1 of wins
+    end if
     if (count wins) is not 1 then error "Ambiguous or missing window"
     set win to item 1 of wins
     set dims to size of win

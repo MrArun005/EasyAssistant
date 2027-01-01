@@ -43,10 +43,16 @@ def register(tool, run, document, memory):
         """Focus, minimize or restore one exact named window. Use lowercase action."""
         if action not in ("focus", "minimize", "restore"):
             raise ValueError("Choose focus, minimize or restore")
+        try:
+            stage = run("/usr/bin/defaults", "read", "com.apple.WindowManager", "GloballyEnabled").strip()
+        except Exception:
+            # Never changed on this Mac, so Stage Manager is off.
+            stage = "0"
         state = osa('''
 set op to item 1 of argv
 set appName to item 2 of argv
 set winTitle to item 3 of argv
+set stage to item 4 of argv
 tell application "System Events"
     set procs to every application process whose name is appName
     if (count procs) is not 1 then error "Ambiguous or missing app"
@@ -54,18 +60,38 @@ tell application "System Events"
     set wins to every window of proc whose name is winTitle
     if (count wins) is not 1 then error "Ambiguous or missing window"
     set win to item 1 of wins
+    set dims to size of win
     set value of attribute "AXMinimized" of win to (op is "minimize")
-    if op is "focus" then
+    if op is "focus" or (op is "restore" and stage is "1") then
         set frontmost of proc to true
         perform action "AXRaise" of win
     end if
     delay 0.2
+    repeat 8 times
+        if (value of attribute "AXMinimized" of win) is (op is "minimize") then exit repeat
+        delay 0.15
+    end repeat
     set isMinimized to value of attribute "AXMinimized" of win
+    if op is "minimize" and not isMinimized and stage is "1" then
+        return "side " & (unix id of proc) & " " & (item 1 of dims) & " " & (item 2 of dims)
+    end if
     if op is "focus" then
         return (not isMinimized) and (frontmost of proc) and (name of window 1 of proc is winTitle)
     end if
     return isMinimized is (op is "minimize")
-end tell''', action, app, title)
+end tell''', action, app, title, stage)
+        if state.startswith("side "):
+            # Stage Manager shrinks the window into its side strip and never reports it as minimized.
+            pid, width, height = state.split()[1:]
+            shown = json.loads(run("/usr/bin/osascript", "-l", "JavaScript", "-e", '''
+function run(argv) {
+    ObjC.import("CoreGraphics"); ObjC.import("Foundation");
+    const list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1, 0)));
+    return JSON.stringify(list.filter(w => w.kCGWindowOwnerPID == Number(argv[0]) && w.kCGWindowLayer == 0)
+        .map(w => [w.kCGWindowBounds.Width, w.kCGWindowBounds.Height]));
+}''', pid))
+            full = any(abs(w-float(width)) < 3 and abs(h-float(height)) < 3 for w, h in shown)
+            return {"action":action, "verified":not full, "note":"Stage Manager is on, so the window is at the side of the screen, not in the Dock"}
         return {"action":action,"verified":state.lower()=="true"}
 
     @tool(app=150, menu=100)
@@ -125,7 +151,7 @@ end tell''', app, menu)
     def health():
         """Local storage, battery, uptime and memory pressure indicators."""
         total, _, free = shutil.disk_usage(Path.home())
-        return dict(totalGiB=round(total/2**30,1), freeGiB=round(free/2**30,1),
+        return dict(totalGB=round(total/1e9,1), freeGB=round(free/1e9,1),
                     uptime=run("/usr/bin/uptime"), battery=run("/usr/bin/pmset","-g","batt"),
                     memory=run("/usr/bin/vm_stat"))
 

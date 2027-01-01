@@ -32,11 +32,12 @@ TOPICS = {
     r"wi-?fi|wireless|internet|network|online|offline": "wifi_status wifi_power network_status",
     r"bluetooth|connect|pair": "bluetooth_devices bluetooth_connection",
     r"display|screen|monitor|resolution|refresh": "displays display_modes display_mode ac_display_sleep",
-    r"screen|see|look|image|picture|photo": "screen_read screen_analyze",
+    r"screen|see|look|image|picture|\bphotos?\b": "screen_read screen_analyze",
     r"window|tile|left|right|move|resize|maximi[sz]e|cent(er|re)|side": "window_place window_tile displays",
     r"cpu|memory|ram|slow|process|running|quit|hide|close|switch|kill": "process_usage running_apps app_control",
     r"sleep|power|battery|awake": "power_status power_change ac_display_sleep",
-    r"disk|storage|space|drive|volumes|usb|unmount|eject|snapshot|backup|time machine": "volumes volume_unmount backup_status backup_start local_snapshots storage_usage",
+    r"disk|storage|space|drive|volumes|usb|unmount|eject|snapshot|backup|time machine": "volumes volume_unmount backup_status backup_start local_snapshots",
+    r"biggest|largest|taking up|storage usage|(?:folder|folders) .*(?:size|space)": "storage_usage",
     r"print": "printers printer_default print_jobs",
     r"dock": "dock_preference",
     r"service|daemon|agent|launchd": "services_list service_status user_service_start",
@@ -111,7 +112,27 @@ def only_asks(question):
                 re.match(r"(?:is|are|do|does|did|am|was|were|have|has)\b", text, re.I) and text.endswith("?"))
 
 
-STRONG = ("bundle", "pid", "name", "title", "url", "device", "uuid", "mount")
+STRONG = ("bundle", "name", "title", "url", "mount")
+# IDs are only ever filled in. They never decide which app or tab is meant.
+ANYTHING = re.compile(r"\b(?:all|every\w*|apps|tabs|windows|others?|this|that|these|those|it|them|current|front\w*|active|browser|both|rest|duplicates?)\b", re.I)
+
+
+def unnamed(name, args, question, known):
+    """What would be closed, if the user never mentioned it. Otherwise an empty string."""
+    if args.get("action") not in ("quit", "close", "hide") or ANYTHING.search(question):
+        return ""
+    if name == "app_control":
+        row = next((r for r in known.get("running_apps") or [] if isinstance(r, dict) and r.get("bundle") == args.get("bundle")), {})
+        label = row.get("name") or args.get("bundle", "")
+    elif name == "chrome_tab":
+        row = next((r for r in known.get("chrome_tabs") or [] if isinstance(r, dict) and r.get("url") == args.get("url")), {})
+        label = (row.get("title", "") + " " + args.get("url", "")).strip()
+    else:
+        return ""
+    skip = {"https", "http", "www", "com", "the", "and", "for", "app", "org", "net", "tab"}
+    said = set(re.findall(r"\w+", question.casefold()))
+    words = {w for w in re.findall(r"\w{2,}", label.casefold())} - skip
+    return "" if not words or words & said or any(len(w) > 3 and w in question.casefold() for w in words) else label
 
 
 def repair(name, args, known):
@@ -304,6 +325,8 @@ def request(question):
 
 def conclude(answer, steps, state, unsure):
     """Keep the model's words, but put what the calls really proved in front of them."""
+    # A small model sometimes repeats the final check back before answering.
+    answer = re.sub(r"^(?:Check before finishing\. )?(?:My|Your) request was:.*?every part of (?:my|your) request\.\s*", "", answer, flags=re.S) or answer
     if not steps and not (state and state.events):
         return "No Mac tools ran. " + answer
     if state and state.events and all(s == "read failed" for _, s in state.events):
@@ -359,6 +382,14 @@ def plan(question, steps):
             else:
                 server.validate(step.get("tool"), step.get("arguments", {}))
                 step = dict(step, arguments=repair(step["tool"], step.get("arguments", {}), known))
+                if step["tool"] == "preferences" and step["arguments"].get("setting") == "mute" and step["arguments"].get("value") == "off" and \
+                        re.search(r"\b(?:mute|silence) (?:(?:the|my|all) )?(?:sounds?|mac|volume|audio|speakers?|everything|it)\b(?! off)", question, re.I) and \
+                        not re.search(r"un-?mute|(?:stop|don't|do not|cancel) (?:mut|silenc)|\bmute off|sound (?:back )?on", question, re.I):
+                    # "off" here means the sound, but the setting is called mute.
+                    step["arguments"]["value"] = "on"
+                other = unnamed(step["tool"], step["arguments"], question, known)
+                if other:
+                    raise ValueError(f"The user did not mention {other[:80]}, so it must stay open. If what they named is not there, tell them.")
                 if asking and step["tool"] in ("preferences", "dock_preference"):
                     # "Is dark mode on?" can only mean reading it.
                     step["arguments"]["value" if step["tool"] == "preferences" else "state"] = "get"

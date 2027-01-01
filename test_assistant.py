@@ -14,7 +14,7 @@ DONE = {"answer":"Done"}
 
 
 class PlannerTests(TestCase):
-    def ask(self, steps, results, done=None):
+    def ask(self, steps, results, done=None, question="go and finish"):
         """Run scripted steps and keep a copy of what the model saw each turn."""
         self.seen, script = [], iter(steps)
         def model(messages, offered=None):
@@ -22,7 +22,7 @@ class PlannerTests(TestCase):
             self.seen.append(json.loads(json.dumps(messages)))
             return next(script)
         with patch.object(assistant, "model", model), patch.object(server, "invoke", side_effect=results) as self.call:
-            return assistant.plan("go and finish", [] if done is None else done)
+            return assistant.plan(question, [] if done is None else done)
 
     def test_finishes_second_half(self):
         log = []
@@ -57,7 +57,7 @@ class PlannerTests(TestCase):
     def test_skipped_lookup(self):
         guess = {"tool":"chrome_tab","arguments":{"action":"close","tab":"News"}}
         exact = {"tool":"chrome_tab","arguments":{"action":"close","window":"1","tab":"2","url":"https://n.test"}}
-        self.ask([guess, exact, DONE, DONE], [[{"tab":"2"}], {"closed":True}])
+        self.ask([guess, exact, DONE, DONE], [[{"tab":"2"}], {"closed":True}], question="Open Notes and close the N tab at n.test")
         self.assertEqual([c.args[0] for c in self.call.call_args_list], ["chrome_tabs", "chrome_tab"])
 
     def test_long_file_reaches_model(self):
@@ -125,6 +125,31 @@ class PlannerTests(TestCase):
         self.ask([find, press("r1"), find, press("r2"), DONE, DONE], [page("r1"), {"status":"requested"}, page("r2")])
         self.assertEqual([c[0][0] for c in self.call.call_args_list], ["ax_find", "ax_press", "ax_find"])
 
+    def test_app_nobody_mentioned_is_not_closed(self):
+        known = {"running_apps":[{"name":"Google Chrome","bundle":"com.google.Chrome","pid":"5"}]}
+        chrome = {"bundle":"com.google.Chrome","pid":"5","action":"quit"}
+        self.assertTrue(assistant.unnamed("app_control", chrome, "Quit Spotify", known))
+        for text in ("Quit Chrome", "Close all apps", "Quit the browser"):
+            self.assertFalse(assistant.unnamed("app_control", chrome, text, known))
+        # A right process number must not turn Spotify into Chrome.
+        args = {"bundle":"com.spotify.client","pid":"5","action":"quit"}
+        self.assertEqual(assistant.repair("app_control", args, known), args)
+        tab = {"action":"close","window":"1","tab":"2","url":"https://mail.test/"}
+        self.assertTrue(assistant.unnamed("chrome_tab", tab, "Close the News tab", {}))
+        self.assertFalse(assistant.unnamed("chrome_tab", tab, "Close the mail tab", {}))
+
+    def test_mute_the_sound_means_mute_on(self):
+        wrong = {"tool":"preferences","arguments":{"setting":"mute","value":"off"}}
+        for text, value in (("Turn on dark mode and mute the sound", "on"), ("Open Notes and unmute the sound", "off")):
+            script = iter([dict(wrong, arguments=dict(wrong["arguments"])), DONE, DONE, DONE])
+            with patch.object(assistant, "model", lambda *a: next(script)), patch.object(server, "invoke", return_value="true") as call:
+                assistant.plan(text, [])
+            self.assertEqual(call.call_args_list[0][0][1]["value"], value)
+
+    def test_final_check_is_not_shown(self):
+        echo = "Your request was: Move it. Changes made so far: x. Only these happened. Compare them with every part of my request.\n\nMoved."
+        self.assertEqual(assistant.conclude(echo, [1], None, False), "Moved.")
+
     def test_endless_lookups_end_with_an_answer(self):
         looks = [{"tool":"files_search","arguments":{"query":str(i)}} for i in range(6)]
         answer = self.ask([*looks, {"answer":"Not found"}], [[]]*6)
@@ -135,8 +160,9 @@ class PlannerTests(TestCase):
         rows = [{"name":"Zoom","bundle":"us.zoom.xos","pid":"9"}, {"name":"Notes","bundle":"com.apple.Notes","pid":"8"}]
         fix = lambda **args: assistant.repair("app_control", dict(args, action="quit"), {"running_apps":rows})
         self.assertEqual(fix(bundle="zoom", pid="1"), {"bundle":"us.zoom.xos","pid":"9","action":"quit"})
-        # Values from two different apps are never merged.
-        self.assertEqual(fix(bundle="us.zoom.xos", pid="8")["pid"], "8")
+        # The app's own name decides, never the process number.
+        self.assertEqual(fix(bundle="us.zoom.xos", pid="8")["pid"], "9")
+        self.assertEqual(fix(bundle="Slack", pid="8")["bundle"], "Slack")
         self.assertEqual(fix(bundle="Slack", pid="1")["bundle"], "Slack")
         known = {"windows_list":"TextEdit\n  Draft\nSafari\n  One\n  Two\n"}
         self.assertEqual(assistant.repair("window_control", {"app":"textedit","title":"TextEdit"}, known), {"app":"TextEdit","title":"Draft"})

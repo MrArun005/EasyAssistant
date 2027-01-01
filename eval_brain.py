@@ -147,7 +147,7 @@ class Mac:
         return {"custom": "Battery Power:\n sleep 1", "batt": self.health()["battery"], "assertions": "none"}
 
     def health(self):
-        return dict(totalGiB=460.4, freeGiB=121.7, uptime="up 3 days",
+        return dict(totalGB=460.4, freeGB=121.7, uptime="up 3 days",
                     battery="Now drawing from 'Battery Power'\n -InternalBattery-0 83%; discharging", memory="ok")
 
     def ax_find(self, bundle, query):

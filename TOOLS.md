@@ -1,4 +1,4 @@
-# MacLocal MCP reference
+# EasyAssistant MCP reference
 
 All arguments are required strings. Numbers also use strings.
 
@@ -86,6 +86,10 @@ Local storage, battery, uptime and memory pressure indicators.
 
 Check a signed .pkg filename in Downloads and open Installer for manual review. Requires review.
 
+### `invoice_export(filename)`
+
+Review and export Downloads invoice to XLSX. Use latest or exact basename. Requires review.
+
 ### `menu_items(app, menu)`
 
 List direct commands of a named menu in a running process. Requires review.
@@ -105,6 +109,10 @@ Search saved notes by substring or use * for latest 20. Requires review.
 ### `remember(note)`
 
 Save an explicit preference locally only when requested. Requires review.
+
+### `screen_analyze(question)`
+
+Ask a local vision model about the primary display, including non-text controls. Requires review.
 
 ### `screen_read()`
 
@@ -169,4 +177,16 @@ Move and resize an exact titled window using integer screen points. Requires rev
 ### `windows_list()`
 
 Read visible processes and window titles. Requires Accessibility. Requires review.
+
+### `workflow_delete(name)`
+
+Delete a named saved workflow. Requires review.
+
+### `workflow_list()`
+
+List saved workflows by name. Requires review.
+
+### `workflow_run(name)`
+
+Replay a previously reviewed workflow with fresh data and approvals. Requires review.
 

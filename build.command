@@ -9,13 +9,13 @@ mkdir -p "$res" "$app/Contents/MacOS"
 xcrun swiftc -swift-version 5 -O reader.swift -o reader
 xcrun swiftc -swift-version 5 -O Menu.swift -o "$app/Contents/MacOS/MacLocal"
 xcrun swiftc -swift-version 5 -O Access.swift -o access-helper
-cp access.py access-helper assistant.py server.py desktop.py chrome.js reader "$res/"
+cp invoices.py workflows.py access.py access-helper assistant.py server.py desktop.py chrome.js reader "$res/"
 python3 - "$res/launch" <<'PY'
 import os, sys, shlex
 with open(sys.argv[1], 'w') as script:
     print('#!/bin/bash', file=script)
     print('cd "$(dirname "$0")" || exit 1', file=script)
-    for key in ('MACLOCAL_MODEL','MACLOCAL_ROOT','MACLOCAL_MUTE'):
+    for key in ('MACLOCAL_MODEL','MACLOCAL_ROOT','MACLOCAL_MUTE','MACLOCAL_VISION'):
         if key in os.environ:
             print('export '+key+'='+shlex.quote(os.environ[key]), file=script)
     print('exec '+shlex.quote(sys.executable)+' -B assistant.py --stdin', file=script)
@@ -27,7 +27,7 @@ cat > "$app/Contents/Info.plist" <<'XML'
 <key>CFBundleExecutable</key><string>MacLocal</string>
 <key>CFBundleIdentifier</key><string>local.maclocal.assistant</string>
 <key>CFBundleName</key><string>MacLocal</string>
-<key>CFBundleVersion</key><string>4</string>
+<key>CFBundleVersion</key><string>5</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSUIElement</key><true/>
 <key>NSMicrophoneUsageDescription</key><string>Record your spoken request when you select Start speaking.</string>

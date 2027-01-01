@@ -1,8 +1,23 @@
-# EasyAssistant 0.4
+# EasyAssistant 0.5
 
 The macOS app is currently named MacLocal.
 
-Local Mac assistant with 42 MCP tools, a Swift menu bar client and a Python command console. Target macOS 14+ with Python 3.9+ and current Xcode Command Line Tools. This is a source build. Native behavior is pending Mac testing.
+## Try the invoice workflow
+
+After building, enter **Remember invoice workflow** in the menu bar or in `python3 assistant.py`. This command launches Google Chrome, finds the newest matching download, asks you to review the source and extracted fields, creates and verifies an Excel workbook, and offers to save the sequence as **invoices**. Say **Run workflow invoices** next time. The file is selected again on each replay. Chrome must be installed for this version of the command. **Invoice** alone runs the export without Chrome. These fixed commands work without Ollama. The usual language planner can also call invoice_export with a specific filename.
+
+The source is the local Downloads folder, independent of browser history. Latest means newest filesystem creation time among visible regular PDF, TXT, PNG and JPEG files with invoice or bill in the name. Files are limited to 25 MB. The reader uses up to 12,000 characters and performs OCR on textless PDF pages among the first five. English labeled fields work best. If parsing fails, enter corrected values from the original in the local dialog. Verify the vendor, number, date and total before accepting. Readback checks the XLSX values, not whether the source is accurate. Financial data stays in the local workflow for the fixed commands. Choose local folders outside iCloud if you need offline storage.
+
+Each distinct input produces a separate Invoice-*.xlsx under MACLOCAL_ROOT (default Documents). Duplicate exports reuse identical workbooks. Changed workbooks are preserved. If a file conflicts, move it aside and retry. Export uses hard links on the output filesystem.
+
+## Reusable commands and visual questions
+
+* Type `learn morning | open Calculator and check battery health` to offer to save the tool sequence chosen by Ollama. Review the steps. Use `list workflows` and `run workflow morning`. Delete via workflow_delete. Recipes use a limited set of tools and store arguments in plaintext in ~/.maclocal/notes.db. Replay obtains fresh results and stops at errors. It does not undo earlier steps or reproduce the model's reasoning.
+* Optional visual reasoning requires local Ollama with cloud features disabled. Pull a compatible model first, e.g. `ollama pull gemma3:4b`, then build with `MACLOCAL_VISION=gemma3:4b bash build.command`. The screen_analyze tool sends the whole primary display to localhost after review. Close private windows first. Visual answers may be wrong.
+* For a per-user install use `bash install.command` instead of the build command. Open ~/Applications/MacLocal.app. The installer preserves existing copies. The app uses the Python path available during the build. This is an ad hoc signed local build.
+
+
+Local Mac assistant with 47 MCP tools, a Swift menu bar client and a Python command console. Target macOS 14+ with Python 3.9+ and current Xcode Command Line Tools. This is a source build. Native behavior is pending Mac testing.
 
 ## First run
 

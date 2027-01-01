@@ -25,7 +25,7 @@ class Tests(unittest.TestCase):
         replies = list(map(json.loads, output.splitlines()))
         self.assertEqual([r["id"] for r in replies], [None,0,2,3,4])
         self.assertEqual(replies[1]["result"]["protocolVersion"], "2025-06-18")
-        self.assertEqual(len(replies[2]["result"]["tools"]), 42)
+        self.assertEqual(len(replies[2]["result"]["tools"]), 47)
         self.assertTrue(replies[3]["result"]["isError"])
 
     @patch.object(server, "approve", lambda *a: None)

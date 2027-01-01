@@ -99,7 +99,7 @@ def built_in():
 
 def chat(messages, **extra):
     """Send one request to local Ollama and return its message."""
-    name = os.getenv("MACLOCAL_MODEL", "qwen2.5:3b")
+    name = os.getenv("MACLOCAL_MODEL", "qwen3:4b-instruct")
     if "cloud" in name.lower():
         raise ValueError("Use a local model")
     body = {"model": name, "stream": False, "messages": messages, "keep_alive": "30m",

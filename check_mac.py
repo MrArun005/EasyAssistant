@@ -17,7 +17,7 @@ def brain():
     try:
         conn.request("GET","/api/tags")
         names = [m["name"] for m in json.loads(conn.getresponse().read())["models"]]
-        if os.getenv("MACLOCAL_MODEL","qwen2.5:3b") not in names:
+        if os.getenv("MACLOCAL_MODEL","qwen3:4b-instruct") not in names:
             raise RuntimeError("Configured model missing from Ollama")
     finally:
         conn.close()

@@ -64,14 +64,17 @@ Local Mac assistant with 80 MCP tools, a Swift menu bar client and a Python comm
 
 ## First run
 
-Extract the archive into Downloads. Install Python from python.org if needed, install Ollama for Mac and run `xcode-select --install` if developer tools are missing. Start Ollama. While online download the local model. In Terminal run
+Extract the archive into Downloads. Install Python from python.org if needed, and run `xcode-select --install` if developer tools are missing. In Terminal run
 
 ```sh
 cd ~/Downloads/EasyAssistant
-ollama pull qwen2.5:3b
 bash build.command
 open MacLocal.app
 ```
+
+On Apple silicon with macOS 26 or newer, requests use the language model built into macOS. Turn on Apple Intelligence in System Settings, and nothing else needs downloading. Everything runs on this Mac. Check that it is ready with `echo '{"status":true}' | ./brain`.
+
+On other Macs, or if you prefer another model, install Ollama and run `ollama pull qwen3:4b-instruct` while online. It is used when the built-in model is not ready. To always use it, build with `MACLOCAL_MODEL=qwen3:4b-instruct bash build.command`. Use `MACLOCAL_MODEL=apple` to always use the built-in one.
 
 Choose MacLocal in the menu bar → Type a request. Try “Open Calculator”, then “List the windows you can see”. For voice choose Start speaking, speak, then choose Stop and review within 20 seconds. Correct any partial transcript before Run. Input requires US English on-device recognition. If unsupported, type instead. Replies use the configured Mac voice, limited to 500 characters. Use a downloaded voice. For private answers rebuild with `MACLOCAL_MUTE=1 bash build.command`. Quit the app before rebuilding. To launch at login, add the built app to Login Items.
 
@@ -79,7 +82,7 @@ For a larger installed model or a dedicated folder, create the directory first a
 
 ## Offline checks and controls
 
-Disconnect networking after setup and keep Ollama running. The client uses only 127.0.0.1:11434 for planning. Disable Ollama cloud features and use local weights. Apps and Shortcuts may themselves use networks. Review what a Shortcut does before allowing it. No third-party Python libraries are needed.
+Disconnect networking after setup. Planning uses only the model built into macOS, or Ollama at 127.0.0.1:11434, which must then be running. Disable Ollama cloud features and use local weights. Apps and Shortcuts may themselves use networks. Review what a Shortcut does before allowing it. No third-party Python libraries are needed.
 
 Grant Microphone and Speech Recognition for voice, Accessibility and Automation for System Events, Screen Recording for OCR and folder permissions only as needed under System Settings → Privacy & Security. Grant permissions to the requesting host. Reopen after changes. Local ad hoc signing may require reauthorization after rebuilding.
 

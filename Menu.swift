@@ -22,7 +22,7 @@ class Controller: NSObject, NSApplicationDelegate {
         let choices = NSMenu()
         for command in ["Running apps", "Top CPU", "Top memory", "Displays", "Audio devices",
                         "Bluetooth devices", "Wi-Fi status", "Power status", "Volumes",
-                        "Backup status", "Print jobs", "Permissions"] {
+                        "Backup status", "Local snapshots", "Storage usage", "Printers", "Print jobs", "Permissions"] {
             let item = NSMenuItem(title: command, action: #selector(Controller.quick(_:)), keyEquivalent: "")
             item.target = self
             choices.addItem(item)

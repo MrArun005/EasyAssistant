@@ -7,7 +7,7 @@ QUERIES = {
     "running apps": "running_apps", "audio devices": "audio_devices",
     "displays": "displays", "wi-fi status": "wifi_status", "wifi status": "wifi_status",
     "bluetooth devices": "bluetooth_devices", "power status": "power_status",
-    "volumes": "volumes", "permissions": "permissions_status",
+    "printers":"printers", "local snapshots":"local_snapshots", "storage usage":"storage_usage", "volumes": "volumes", "permissions": "permissions_status",
     "backup status": "backup_status", "start backup": "backup_start",
     "print jobs": "print_jobs", "health": "health", "network status": "network_status",
     "windows": "windows_list", "chrome tabs": "chrome_tabs",
@@ -55,6 +55,9 @@ def route(command, invoke, tools):
     match = re.fullmatch(r"(?:set )?volume (?:to )?([0-9]{1,3})%?",normalized)
     if match:
         return run("preferences",setting="volume",value=match[1])
+    match = re.fullmatch(r"dock (autohide|magnification) (on|off|get)",normalized)
+    if match:
+        return run("dock_preference",setting=match[1],state=match[2])
     match = re.fullmatch(r"top (cpu|memory)",normalized)
     if match:
         return run("process_usage",sort=match[1])

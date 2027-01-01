@@ -134,3 +134,30 @@ class OSControls(TestCase):
             with self.assertRaises(ValueError):
                 self.invoke("ax_toggle",ref="123",state="on")
             self.review.assert_not_called()
+
+    def test_dock(self):
+        self.native.return_value="true"
+        self.assertTrue(json.loads(assistant.ask("Dock autohide on"))["verified"])
+        with self.assertRaises(RuntimeError):
+            assistant.ask("Dock magnification off")
+
+    def test_printers(self):
+        self.native.side_effect = ["Desk accepting requests", "", "system default destination: Desk"]
+        self.assertTrue(self.invoke("printer_default",queue="Desk")["verified"])
+        with self.assertRaises(ValueError):
+            self.invoke("printer_default",queue="-d")
+
+    def test_dictionary(self):
+        app = {"id":"com.example.demo","path":"/Applications/Demo.app"}
+        with patch.dict(server.TOOLS,apps_list=(lambda:[app],{})):
+            self.native.return_value='<dictionary><suite name="Demo"><command name="print"/></suite></dictionary>'
+            self.assertEqual(self.invoke("app_commands",bundle=app["id"])[0]["commands"],["print"])
+            self.native.return_value='<!ENTITY demo "unused">'
+            with self.assertRaises(ValueError):
+                self.invoke("app_commands",bundle=app["id"])
+
+    def test_storage(self):
+        with patch.dict("os.environ",MACLOCAL_ROOT="/tmp"):
+            root=Path("/tmp").resolve()
+            self.native.return_value=f"4\\t{root}/A\\n32\\t{root}/B\\n36\\t{root}".replace("\\t","\t").replace("\\n","\n")
+            self.assertEqual(self.invoke("storage_usage")[0]["name"],"B")

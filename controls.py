@@ -10,7 +10,7 @@ from pathlib import Path
 
 READS = {"permissions_status", "running_apps", "audio_devices", "wifi_status",
          "bluetooth_devices", "displays", "display_modes", "process_usage", "power_status",
-         "volumes", "backup_status", "print_jobs", "service_status", "app_capabilities"}
+         "volumes", "backup_status", "print_jobs", "service_status", "app_capabilities","app_commands","printers","local_snapshots","storage_usage"}
 
 WARNINGS = {
     "wifi_power": "Turning Wi-Fi off disconnects network sessions.",
@@ -256,3 +256,84 @@ def register(tool, run, tools):
             raise ValueError("Expected service label")
         raw = run("/bin/launchctl","print",f"gui/{os.getuid()}/{label}")
         return dict(re.findall(r"(?m)^\t(state|pid|last exit code|runs) = ([^\n]+)$",raw))
+
+    @tool(bundle=180)
+    def app_commands(bundle):
+        """Inspect local AppleScript command names from an installed app's scripting dictionary."""
+        from xml.etree import ElementTree as ET
+        matches = [item for item in tools["apps_list"][0]() if item["id"]==bundle]
+        if len(matches)!=1:
+            raise ValueError("Expected a single installed bundle ID")
+        xml = run("/usr/bin/sdef",matches[0]["path"])
+        if len(xml)>4000000 or "<!ENTITY" in xml.upper():
+            raise ValueError("Unexpected scripting dictionary")
+        suites = []
+        for suite in ET.fromstring(xml).iter("suite"):
+            names = [cmd.get("name","") for cmd in suite.findall("command")]
+            if names:
+                suites.append({"suite":suite.get("name",""),"commands":names[:100]})
+        return suites[:20]
+
+    @tool(setting=14,state=3)
+    def dock_preference(setting,state):
+        """Read or set Dock autohide or magnification. Use get, on or off."""
+        choice(setting,("autohide","magnification"))
+        choice(state,("get","on","off"))
+        observed = run("/usr/bin/osascript","-e",'''
+on run argv
+    set whichPref to item 1 of argv
+    set desiredState to item 2 of argv
+    tell application "System Events"
+        tell dock preferences
+            if whichPref is "autohide" then
+                if desiredState is not "get" then set autohide to (desiredState is "on")
+                return autohide
+            else
+                if desiredState is not "get" then set magnification to (desiredState is "on")
+                return magnification
+            end if
+        end tell
+    end tell
+end run''',setting,state).lower()
+        if observed not in ("true","false"):
+            raise RuntimeError("Dock preference unavailable")
+        actual = "on" if observed=="true" else "off"
+        return {"state":actual,"verified":state=="get" or state==actual}
+
+    @tool()
+    def printers():
+        """Show configured printer queues and current default."""
+        return run("/usr/bin/lpstat","-p","-d")[:4000]
+
+    @tool(queue=120)
+    def printer_default(queue):
+        """Choose an existing CUPS queue as this user's default printer."""
+        if not re.fullmatch("[a-zA-Z0-9_][a-zA-Z0-9_.-]*",queue):
+            raise ValueError("Expected a local queue name")
+        listed = run("/usr/bin/lpstat","-a").splitlines()
+        if queue not in [line.split()[0] for line in listed if line.strip()]:
+            raise ValueError("Unknown print queue")
+        run("/usr/bin/lpoptions","-d",queue)
+        actual = run("/usr/bin/lpstat","-d").strip().split()
+        return {"queue":queue,"verified":bool(actual and actual[-1]==queue)}
+
+    @tool()
+    def local_snapshots():
+        """List local Time Machine snapshots for the startup disk."""
+        return run("/usr/bin/tmutil","listlocalsnapshots","/")[-3500:]
+
+    @tool()
+    def storage_usage():
+        """Rank immediate visible folders by disk use in the configured document root."""
+        root = Path(os.environ.get("MACLOCAL_ROOT","~/Documents")).expanduser().resolve(strict=True)
+        if not root.is_dir():
+            raise ValueError("Expected a folder")
+        rows = []
+        for line in run("/usr/bin/du","-k","-x","-d","1",str(root)).splitlines():
+            size, sep, name = line.partition("\t")
+            if not sep or not size.isdigit():
+                continue
+            child = Path(name)
+            if child.parent==root and not child.name.startswith(".") and not child.is_symlink():
+                rows.append({"name":child.name,"KiB":int(size)})
+        return sorted(rows,key=lambda r:r["KiB"],reverse=True)[:25]

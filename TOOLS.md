@@ -10,6 +10,10 @@ Admin operation. Set display sleep on AC power to 5, 10, 15, 30 or 60 minutes. R
 
 Inspect supported window operations and control counts without reading labels. Requires review.
 
+### `app_commands(bundle)`
+
+Inspect local AppleScript command names from an installed app's scripting dictionary. Requires review.
+
 ### `app_control(bundle, pid, action)`
 
 Activate, hide, show or quit a running app using exact bundle and pid. Lowercase action. Requires review.
@@ -106,6 +110,10 @@ Available resolution and refresh mode IDs for a display from displays. Requires 
 
 List display identifiers, usable window bounds and current modes. Requires review.
 
+### `dock_preference(setting, state)`
+
+Read or set Dock autohide or magnification. Use get, on or off. Requires review.
+
 ### `files_create(path, text)`
 
 Create a new short TXT or MD note under the search folder. Never overwrite. Requires review.
@@ -150,6 +158,10 @@ Check a signed .pkg filename in Downloads and open Installer for manual review. 
 
 Review and export Downloads invoice to XLSX. Use latest or exact basename. Requires review.
 
+### `local_snapshots()`
+
+List local Time Machine snapshots for the startup disk. Requires review.
+
 ### `menu_items(app, menu)`
 
 List direct commands of a named menu in a running process. Requires review.
@@ -177,6 +189,14 @@ Set volume 0..100, mute on/off or dark on/off. Use get to read. Requires review.
 ### `print_jobs()`
 
 List current user's pending print jobs. Requires review.
+
+### `printer_default(queue)`
+
+Choose an existing CUPS queue as this user's default printer. Requires review.
+
+### `printers()`
+
+Show configured printer queues and current default. Requires review.
 
 ### `process_usage(sort)`
 
@@ -225,6 +245,10 @@ List available Apple Shortcuts. Requires review.
 ### `speak(message)`
 
 Speak text aloud through the Mac's configured voice.
+
+### `storage_usage()`
+
+Rank immediate visible folders by disk use in the configured document root. Requires review.
 
 ### `system_info()`
 

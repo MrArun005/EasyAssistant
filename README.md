@@ -15,9 +15,11 @@ After building, open **MacLocal → System controls**. Pick a read-only report o
 | Bluetooth devices · Connect Bluetooth Desk Speaker | Uses paired Bluetooth Classic devices. Disconnect Bluetooth followed by an exact name closes its connection. Avoid disconnecting input devices in use. |
 | Power status · Battery display sleep 8 minutes · AC sleep 30 minutes | Checks timers per profile. Timer changes require macOS administrator authorization. To restore, use the original value or System Settings. |
 | Volumes · Backup status · Start backup | Lists mounted volumes or checks Time Machine. Starting a backup can contact the configured destination. A running backup is not a completed backup. |
+| Dock autohide on · Dock magnification off | Changes the Dock through System Events and verifies the reported value. |
+| Printers · Storage usage · Local snapshots | Reports printer queues, the largest immediate folders in the document root and Time Machine snapshots. |
 | Permissions · Print jobs | Checks the helper's Accessibility and screen capture permissions or your print queue. |
 
-**Direct tool calls.** Type `/help` to list positional arguments. Examples include `/app_capabilities com.google.Chrome`, `/display_modes 1` and `/window_tile "Google Chrome" "Example Domain" 1 left`. Replace sample names, IDs and titles with live results. Use `/display_mode 1 "Built-in Retina Display" 123` only with a matching display name, ID and mode. The helper asks you to keep the change for 12 seconds. Cancellation or timeout attempts to restore the former mode. Do not terminate the helper during this process. Volume unmount only accepts an external volume with matching mount, device and UUID from the same listing. It never forces the volume offline.
+**Direct tool calls.** Use `/app_commands com.apple.finder` to inspect an installed application’s local scripting dictionary. It lists commands without executing them. Use `/printer_default Office` to select a listed print queue. Type `/help` to list positional arguments. Examples include `/app_capabilities com.google.Chrome`, `/display_modes 1` and `/window_tile "Google Chrome" "Example Domain" 1 left`. Replace sample names, IDs and titles with live results. Use `/display_mode 1 "Built-in Retina Display" 123` only with a matching display name, ID and mode. The helper asks you to keep the change for 12 seconds. Cancellation or timeout attempts to restore the former mode. Do not terminate the helper during this process. Volume unmount only accepts an external volume with matching mount, device and UUID from the same listing. It never forces the volume offline.
 
 **UI actions.** Use a single planner request or persistent MCP session to search and act. Ask it to call ax_find with query actions to see advertised operations. References expire in two minutes and cannot be reused in a separate console process. The helper rechecks the target's identifiers, state and actions before pressing, selecting, adjusting, toggling, scrolling or opening a contextual menu. A partial or empty scan after an AX press stops the planner. A successful scan alone does not prove the intended effect.
 
@@ -39,7 +41,7 @@ Each distinct input produces a separate Invoice-*.xlsx under MACLOCAL_ROOT (defa
 * For a per-user install use `bash install.command` instead of the build command. Open ~/Applications/MacLocal.app. The installer preserves existing copies. The app uses the Python path available during the build. This is an ad hoc signed local build.
 
 
-Local Mac assistant with 74 MCP tools, a Swift menu bar client and a Python command console. Target macOS 14+ with Python 3.9+ and current Xcode Command Line Tools. This is a source build. Native behavior is pending Mac testing.
+Local Mac assistant with 80 MCP tools, a Swift menu bar client and a Python command console. Target macOS 14+ with Python 3.9+ and current Xcode Command Line Tools. The included build script creates an ad hoc signed local app. Hardware and privacy permissions are specific to each Mac.
 
 ## First run
 

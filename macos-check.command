@@ -9,11 +9,17 @@ res = pathlib.Path("MacLocal.app/Contents/Resources").resolve()
 for op in ("running_apps", "displays"):
     data = subprocess.check_output([str(res / "mac-control")], input=json.dumps({"operation":op}),text=True,timeout=15)
     assert isinstance(json.loads(data), list), op
+# Ensure the packaged python entrypoint resolves its own resources, without a model.
+response = subprocess.check_output([str(res / "launch")], input="/help",text=True,timeout=20)
+assert len(json.loads(response)) >= 80
+import server
+assert server.TOOLS["process_usage"][0]("cpu")
+assert server.system_info()["memory_GiB"] > 0
 with tempfile.TemporaryDirectory() as d:
     # Compile every fixed AppleScript without invoking it.
     import ast
     errors = []
-    for file in ["desktop.py", "server.py"]:
+    for file in ["desktop.py", "server.py", "controls.py"]:
         for call in ast.walk(ast.parse(pathlib.Path(file).read_text())):
             if not isinstance(call,ast.Call) or not call.args: continue
             if not isinstance(call.func,ast.Name) or call.func.id not in ("osa","run"): continue

@@ -1,0 +1,25 @@
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const fs = require("node:fs");
+let closed = false, reloads = 0;
+const tab = {id:()=>22, title:()=>"Home", url:()=>"https://example.com/",
+    close:()=>closed=true, reload:()=>reloads++};
+const tabs = ()=>closed?[]:[tab];
+tabs.byId = id=>id===22?tab:null;
+const normal = {id:()=>11, mode:()=>"normal", tabs, activeTabIndex:()=>1};
+const chrome = {activate:()=>{},running:()=>true, windows:()=>[normal,{mode:()=>"incognito"}]};
+const context = {Application:()=>chrome, delay:()=>{}};
+vm.runInNewContext(fs.readFileSync("chrome.js","utf8"),context);
+const call = p=>JSON.parse(context.run([JSON.stringify(p)]));
+const rows = call({action:"list"});
+Object.defineProperties(normal,{activeTabIndex:{get:()=>()=>1,set:v=>assert.equal(v,1)},index:{get:()=>()=>1,set:v=>assert.equal(v,1)},activeTab:{get:()=>tab}});
+assert.equal(call({...rows[0],action:"focus"}).focused,true);
+assert.equal(rows.length,1);
+assert.equal(rows[0].tab,"22");
+assert.throws(()=>call({...rows[0],url:"https://other/",action:"close"}), /URL changed/);
+assert.equal(closed,false);
+call({...rows[0],action:"reload"});
+assert.equal(reloads,1);
+assert.equal(call({...rows[0],action:"close"}).closed,true);
+assert.throws(()=>call({...rows[0],action:"close"}), /missing/);
+console.log("Chrome simulated tab scenarios passed");

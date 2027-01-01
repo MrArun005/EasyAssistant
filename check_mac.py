@@ -1,0 +1,36 @@
+"""Interactive, read-only smoke checks on the target Mac."""
+import sys
+import json
+import http.client
+import os
+import server
+
+
+def ollama():
+    conn = http.client.HTTPConnection("127.0.0.1",11434,timeout=5)
+    try:
+        conn.request("GET","/api/tags")
+        names = [m["name"] for m in json.loads(conn.getresponse().read())["models"]]
+        if os.getenv("MACLOCAL_MODEL","qwen2.5:3b") not in names:
+            raise RuntimeError("Configured model missing from Ollama")
+    finally:
+        conn.close()
+
+
+if __name__ == "__main__":
+    if sys.platform != "darwin":
+        sys.exit("Run on macOS")
+    checks = {"local model":ollama, "system":server.system_info,"health":server.TOOLS["health"][0],
+              "volume":lambda:server.invoke("preferences",{"setting":"volume","value":"get"}),
+              "windows":lambda:server.invoke("windows_list",{})}
+    if "--chrome" in sys.argv:
+        checks["Chrome tabs"] = lambda:server.invoke("chrome_tabs",{})
+    failed = False
+    for name,check in checks.items():
+        try:
+            check()
+            print("PASS",name)
+        except Exception as exc:
+            failed = True
+            print("FAIL",name,str(exc)[:200])
+    sys.exit(int(failed))

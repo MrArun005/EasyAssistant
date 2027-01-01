@@ -1,0 +1,108 @@
+# EasyAssistant 0.4
+
+The macOS app is currently named MacLocal.
+
+Local Mac assistant with 42 MCP tools, a Swift menu bar client and a Python command console. Target macOS 14+ with Python 3.9+ and current Xcode Command Line Tools. This is a source build. Native behavior is pending Mac testing.
+
+## First run
+
+Extract the archive into Downloads. Install Python from python.org if needed, install Ollama for Mac and run `xcode-select --install` if developer tools are missing. Start Ollama. While online download the local model. In Terminal run
+
+```sh
+cd ~/Downloads/EasyAssistant
+ollama pull qwen2.5:3b
+bash build.command
+open MacLocal.app
+```
+
+Choose MacLocal in the menu bar → Type a request. Try “Open Calculator”, then “List the windows you can see”. For voice choose Start speaking, speak, then choose Stop and review within 20 seconds. Correct any partial transcript before Run. Input requires US English on-device recognition. If unsupported, type instead. Replies use the configured Mac voice, limited to 500 characters. Use a downloaded voice. For private answers rebuild with `MACLOCAL_MUTE=1 bash build.command`. Quit the app before rebuilding. To launch at login, add the built app to Login Items.
+
+For a larger installed model or a dedicated folder, create the directory first and rebuild with e.g. `MACLOCAL_ROOT="$HOME/Documents/MacLocal" MACLOCAL_MODEL=qwen2.5:7b bash build.command`. The app stores these settings and Python's absolute path at build time.
+
+## Offline checks and controls
+
+Disconnect networking after setup and keep Ollama running. The client uses only 127.0.0.1:11434 for planning. Disable Ollama cloud features and use local weights. Apps and Shortcuts may themselves use networks. Review what a Shortcut does before allowing it. No third-party Python libraries are needed.
+
+Grant Microphone and Speech Recognition for voice, Accessibility and Automation for System Events, Screen Recording for OCR and folder permissions only as needed under System Settings → Privacy & Security. Grant permissions to the requesting host. Reopen after changes. Local ad hoc signing may require reauthorization after rebuilding.
+
+Try “Remember that I prefer Markdown”, then “What file format do I prefer?” Explicit memories are plaintext in ~/.maclocal/notes.db. Delete that file with the app closed to clear them. Each request otherwise starts fresh. To test OCR, show harmless text on the main display and ask “Use screen_read to read the display”. The temporary screenshot is removed after OCR on normal completion.
+
+Try “Inspect Calculator controls and tell me their labels”, then request a specific button by label. Only accessible first-window controls and direct menu items are supported. Duplicate labels can prevent actions. Verify the target window before approving. Press and menu results acknowledge requests only. The model can misunderstand tasks or read misleading screen text. Review each prompt. Cancellation ends that run and leaves prior changes in place. Never supply passwords or sensitive data.
+
+Search defaults to ~/Documents. Try “Find report.md and summarize it”. Reads cover the first 12,000 characters of UTF-8 text, Markdown, CSV or selectable PDF text (first 50 pages). New notes are limited to 900 characters. No overwrite or deletion tool. Use a dedicated folder outside cloud sync for offline documents. Scope checks are not a security sandbox.
+
+## Other entry points
+
+Run `python3 assistant.py` for one natural-language request. Run `python3 talk.py` for the simpler fixed-command console below without Ollama. The GUI and CLI call the same Python tools as MCP directly. External MCP clients can instead launch server.py. Build first for OCR and PDF support.
+
+## Mac smoke test
+
+Enter one line at a time or dictate into Terminal at the console prompt and press Return. Only use dictation while the console is active. The console accepts fixed English commands.
+
+| Command | Expected behavior |
+|---|---|
+| system | Print OS, architecture and RAM |
+| say Hello there | Hear the system voice |
+| apps | List discovered bundles |
+| open Calculator | Request launch, then check that Calculator appears |
+| windows | After switching back to Terminal, look for Calculator in the list |
+| menus | Show the frontmost app's menu headings, usually Terminal |
+| find invoice | Show up to 40 matching names under Documents |
+| quit | Exit to the shell |
+
+Allow the host app to control System Events under Privacy & Security → Automation and grant Accessibility for windows and menus. Only grant Files and Folders access if needed. Restart the host after permission changes. No Full Disk Access required. To change the search folder, run e.g. `MACLOCAL_ROOT="$HOME/Downloads" python3 talk.py`.
+
+## Connect a local MCP client
+
+Run `command -v python3` and `pwd` from the extracted folder. Substitute absolute paths below in your client's stdio configuration. The JSON layout varies by client.
+
+```json
+{
+  "mcpServers": {
+    "maclocal": {
+      "command": "/absolute/path/to/python3",
+      "args": ["/absolute/path/to/EasyAssistant/server.py"],
+      "env": {"MACLOCAL_ROOT": "/Users/YOURNAME/Documents"}
+    }
+  }
+}
+```
+
+Try asking the client to call apps_list and then apps_open for Calculator. Keep approval enabled for app launches. Installed apps can execute code or access the network. Window titles and filenames can be sensitive. Use a trusted local client and model with cloud fallbacks disabled. The server makes no network requests and stores no history. It does not enforce network isolation on other software.
+
+
+## Verification
+
+Run `python3 -m unittest -v` for Python checks. The build also runs these checks, compiles both Swift targets and verifies the local signature. After building, try `python3 -c 'import server; print(server.ui_inspect("Calculator"))'` with Calculator open. Verify microphone, OCR, model output, menus and cancellation independently before trusting workflows. No universal app compatibility, always-on listening or unrestricted shell execution is included.
+
+## Desktop controls in 0.3
+
+After building, open Chrome with a disposable ordinary tab and run `python3 check_mac.py --chrome` from the source folder. This checks model availability and read access without printing window or tab contents on success. Terminal, your MCP client and the menu bar app may require separate permissions. Allow Automation for Google Chrome and System Events only for trusted hosts. No Chrome extension or remote debugging port is required.
+
+| Try asking | Tools and boundaries |
+|---|---|
+| List my normal Chrome tabs and focus the one titled Example Domain | chrome_tabs and chrome_tab use exact IDs and current URL. Incognito windows are skipped. Tab titles and URLs may contain private information. |
+| Open https://example.com in Chrome | chrome_open accepts HTTP(S). Loading remote pages needs connectivity. |
+| Reload that page | Each request starts fresh. Include the title or URL so the model can list tabs and match again. Closing can lose edits. |
+| Show the File menu commands in TextEdit | menu_items and ui_menu depend on the process name and menu language. |
+| Move the Calculator window to 50, 50 and resize to 420 by 600 | window_place uses the exact window title. Apps may constrain sizes. window_control supports minimize, restore and focus. |
+| Set volume to 25 and turn on dark mode | preferences returns observed settings. Also supports mute. |
+| Create Reports and move report.md into it | folder_create and files_move stay under MACLOCAL_ROOT. Use finder_reveal to locate a document. |
+| Forget my Markdown preference | recall and forget match saved text. |
+| Check battery, free disk space and network status | health and network_status query local tools. development_status checks executable paths only. |
+| Show loaded services | services_list lists the current user domain. user_service_start requests a start of an already loaded third-party GUI agent. This can execute that agent's code. |
+| Show update history and open Software Update | update_history and settings_open leave installation to you. Settings links vary by OS version. |
+| Review Example.pkg from Downloads | installer_review runs pkgutil and Gatekeeper checks and opens Apple Installer. Check publisher and contents yourself. |
+| Set AC display sleep to 15 minutes | ac_display_sleep accepts 5, 10, 15, 30 or 60. Apple prompts for administrator authorization. Check Energy or Lock Screen settings to revert. |
+
+The only direct elevated command is a fixed pmset operation. There is no installed root daemon or XPC helper. Do not run the app as root. The generic controls and Shortcuts can still have serious effects. Cancel any unexpected request. Approval previews show escaped JSON and very long previews are refused. A cancellation stops the run. There is no rollback. Some tool outputs are truncated for the model. It has up to 12 planning turns and two corrections for malformed requests or failed lookups. It stops on action errors and blocks identical repeated changes within a request. Always confirm the resulting state.
+
+For deterministic MCP calls, use tools/list or see [TOOLS.md](TOOLS.md). Run `node test_chrome.js` for simulated Chrome tests if Node is installed. Native JXA, AppleScript, Swift and permissions still need verification on your Mac. These controls do not automate arbitrary web page content or guarantee control of every application.
+
+## Native accessibility in 0.4
+
+Rebuild with bash build.command and reopen the app. Grant Accessibility to the responsible host if prompted. Open demo.html in a normal Chrome window and keep it selected. This local page uses no external resources. Try “Use ax_find in com.google.Chrome for Project name. Fill that field with Aurora.” Then “Find and press Show preview in com.google.Chrome and check for Preview ready for Aurora.” Confirm the displayed text yourself.
+
+For other apps use apps_list to get the bundle ID. Search by label substring or role such as AXLink. Each ax_find replaces the previous set of references in that process. It walks up to 1,800 elements for up to about 15 seconds and returns up to 32 matches. The native helper checks the process ID, focused window title, accessibility path, role, label, web area URL and link when exposed. It omits controls marked secure or protected. Some apps hide these details or do not support these actions. Identical replacement controls can be indistinguishable. Never use this on secret fields, sensitive pages or private windows. OS accessibility can expose private browsing content independently of the Chrome tab adapter.
+
+Review the displayed target before accepting. A ref expires in 120 seconds and is consumed on use. Pressing a link or button can submit data. ax_fill compares the reported value after writing. The planner requires a new scan of the same app after ax_press before continuing. A scan alone cannot prove the intended outcome. These safeguards apply to the ax tools. The older ui tools use label matching. No extension or browser debugging service is needed.

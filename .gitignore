@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.DS_Store
+*.app/
+/access-helper
+/reader
+.env

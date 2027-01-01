@@ -91,7 +91,11 @@ class PlannerTests(TestCase):
         self.assertIn("It says Ready", self.ask([find,press,find,says,says], [hit,{"status":"requested"},hit]))
 
     def test_all_tools_offered_when_none_fit(self):
-        self.ask([{"answer":"I don't have a tool for that."}, DONE], [])
+        stuck = {"answer":"I don't have a tool for that."}
+        # The first time it is told to look with the tools it has. Only then does it get all of them.
+        self.ask([stuck, DONE, DONE], [])
+        self.assertIsNotNone(self.offered)
+        self.ask([stuck, stuck, DONE], [])
         self.assertIsNone(self.offered)
         self.ask([DONE, DONE], [])
         self.assertIsNotNone(self.offered)

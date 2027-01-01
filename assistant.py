@@ -276,7 +276,7 @@ def plan(question, steps):
     changes = set()
     reads = {}
     found = set()
-    checked = False
+    checked = nudged = False
     pending = None
     inspected = False
     unsure = False
@@ -319,13 +319,18 @@ def plan(question, steps):
             if not checked and needs_check(question, steps):
                 # Small models often stop halfway or describe a call they never made.
                 checked = True
+                hint = ""
                 if not steps and STUCK.search(step["answer"]):
-                    # It says it cannot, so the right tool may not have been offered. The full list is slow to read.
-                    offered = None
+                    if offered is not None and not nudged:
+                        # Try the tools it already has before sending the full list, which is slow to read.
+                        nudged, checked = True, False
+                        hint = " You have not looked anything up yet. If a file or saved fact could answer this, call files_search or recall now."
+                    else:
+                        offered = None
                 messages.extend([{"role": "assistant", "content": step["answer"]}, {"role": "user", "content":
                     "Check before finishing. My request was: " + question + "\nChanges made so far: " +
-                    (made(steps) or "none") + ". Only these happened. Compare them with every part of my request. If part of my request still needs a tool, call it now. "
-                    "Otherwise repeat the final answer for me, without mentioning this check."}])
+                    (made(steps) or "none") + ". Only these happened. Compare them with every part of my request. If part of my request still needs a tool, call it now." + hint +
+                    " Otherwise repeat the final answer for me, without mentioning this check."}])
                 continue
             return conclude(step["answer"], steps, state, unsure)
         name, args = step["tool"], step.get("arguments", {})

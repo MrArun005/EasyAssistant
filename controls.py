@@ -88,8 +88,13 @@ def register(tool, run, tools):
 
     @tool()
     def running_apps():
-        """List regular running apps with bundle ID, pid, hidden and active state."""
-        return native("running_apps")
+        """List every app that is running now, with bundle ID, pid, whether it is hidden and whether it is in front."""
+        rows = native("running_apps")
+        for row in rows:
+            # Models read "active": false as "not running".
+            row["running"] = True
+            row["inFront"] = bool(row.pop("active", False))
+        return rows
 
     @tool(bundle=180,pid=10,action=10)
     def app_control(bundle,pid,action):

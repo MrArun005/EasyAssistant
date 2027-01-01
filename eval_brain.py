@@ -116,7 +116,7 @@ class Mac:
         return {"verified":True, "observed":state == "on"}
 
     def running_apps(self):
-        return self.running
+        return [{"running": True, "inFront": False, **{k: v for k, v in a.items() if k != "active"}} for a in self.running]
 
     def app_control(self, bundle, pid, action):
         hits = [a for a in self.running if (a["bundle"], a["pid"]) == (bundle, pid)]

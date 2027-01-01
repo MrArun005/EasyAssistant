@@ -10,15 +10,15 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - run: UNIVERSAL=1 bash macos-check.command
       - name: Package the universal menu bar app
         run: |
-          lipo -verify_arch arm64 x86_64 MacLocal.app/Contents/MacOS/MacLocal
+          lipo MacLocal.app/Contents/MacOS/MacLocal -verify_arch arm64 x86_64
           ditto -c -k --keepParent MacLocal.app EasyAssistant-macOS.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: EasyAssistant-macOS
           path: EasyAssistant-macOS.zip

@@ -28,12 +28,29 @@ with tempfile.TemporaryDirectory() as d:
                 if not isinstance(arg,ast.Constant): continue
                 source="on run argv\n"+arg.value+"\nend run"
             else:
-                if len(call.args)<3 or getattr(call.args[0],"value",None)!="/usr/bin/osascript": continue
+                if len(call.args)<3 or getattr(call.args[1],"value",None)!="-e" or getattr(call.args[0],"value",None)!="/usr/bin/osascript": continue
                 arg=call.args[2]
                 if not isinstance(arg,ast.Constant): continue
                 source=arg.value
             job = subprocess.run(["osacompile","-o",str(pathlib.Path(d)/f"{file}-{call.lineno}.scpt"),"-e",source],timeout=30)
             if job.returncode: errors.append((file,call.lineno,source))
+    # Capture generated preference scripts with a fake runner. Only compile them.
+    import desktop
+    scripts = []
+    def capture(*args):
+        scripts.append(args[2])
+        return "25" if "output volume" in args[2] else "true"
+    ops = {}
+    def register(**fields):
+        def add(fn):
+            ops[fn.__name__] = fn
+            return fn
+        return add
+    desktop.register(register, capture, None, None)
+    for setting, value in [("dark","on"),("volume","25"),("mute","on")]:
+        ops["preferences"](setting,value)
+    for idx,source in enumerate(scripts):
+        subprocess.run(["osacompile","-o",str(pathlib.Path(d)/f"pref{idx}.scpt"),"-e",source],check=True,timeout=30)
     if errors: raise SystemExit(str(errors))
 print("Native helper smoke tests and script compilation passed")
 PY

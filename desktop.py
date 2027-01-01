@@ -104,8 +104,8 @@ end tell''', app, menu)
         if setting != "dark":
             raise ValueError("Choose dark, mute or volume")
         change = "" if value == "get" else "set dark mode to "+str(value == "on").lower()+"\n"
-        return checked('tell application "System Events" to tell appearance preferences\n'+change+
-                   "return dark mode\nend tell")
+        return checked('tell application "System Events"\ntell appearance preferences\n'+change+
+                   "return dark mode\nend tell\nend tell")
 
     @tool(panel=24)
     def settings_open(panel):

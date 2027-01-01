@@ -12,12 +12,16 @@ on:
         options:
           - macos-15-intel
           - macos-latest
+      brain:
+        description: Also test the local model on this Mac (slow)
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   build:
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
-    timeout-minutes: 12
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:
@@ -26,8 +30,20 @@ jobs:
       - name: Control this Mac for real and read the results back
         # Report only, because hosted Macs differ in permissions and hardware.
         continue-on-error: true
-        timeout-minutes: 5
-        run: python3 mac_smoke.py
+        timeout-minutes: 18
+        env:
+          MACLOCAL_MODEL: qwen3:4b-instruct
+          BRAIN: ${{ inputs.brain }}
+        run: |
+          if [[ "$BRAIN" == true ]]; then
+            brew install ollama >/dev/null 2>&1
+            (ollama serve >/tmp/ollama.log 2>&1 &)
+            sleep 4
+            ollama pull "$MACLOCAL_MODEL" >/dev/null 2>&1
+            python3 mac_smoke.py --brain
+          else
+            python3 mac_smoke.py
+          fi
       - name: Package the universal menu bar app
         run: |
           for file in MacLocal.app/Contents/MacOS/MacLocal MacLocal.app/Contents/Resources/{mac-control,reader,access-helper,check-controls}; do

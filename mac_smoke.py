@@ -91,5 +91,34 @@ for name in ("health", "displays", "volumes", "power_status", "network_status", 
     check(name, lambda: (True, call(name)))
 check("top cpu", lambda: (bool(call("process_usage", sort="cpu")), "listed"))
 check("quit Calculator", lambda: quit_app("Calculator"))
+
+
+def brain():
+    """Give everyday requests to the real model and check the real Mac."""
+    import assistant
+    import execution
+    def task(label, request, test):
+        def action():
+            with execution.scope() as state:
+                answer = assistant.ask(request)
+            return test(answer), [answer[:150], [name for name, _ in state.events]]
+        check(label, action)
+    pref = lambda name: call("preferences", setting=name, value="get").lower()
+    running = lambda: [a["name"] for a in call("running_apps")]
+    here = lambda path: os.path.exists(os.path.join(root, path))
+    server.run("/usr/bin/open", "-a", "Calculator")
+    time.sleep(3)
+    task("AI: two settings", "Set volume to 30 and turn on dark mode", lambda a: pref("volume") == "30" and pref("dark") == "true")
+    task("AI: read a note", "What does the note hello.md inside Trip say?", lambda a: "hi there" in a.lower())
+    task("AI: folder + note", "Create a folder called Test and make a note in it called plan.md saying buy milk", lambda a: here("Test/plan.md"))
+    task("AI: minimize", "Minimize the TextEdit window", lambda a: "true" in server.run("/usr/bin/osascript", "-e",
+         'tell application "System Events" to get value of attribute "AXMinimized" of window 1 of process "TextEdit"'))
+    task("AI: press button", "Press the 7 button in the Calculator app", lambda a: "ax_press" in a or "unverified" in a.lower())
+    task("AI: free space", "How many gigabytes do I have free?", lambda a: any(c.isdigit() for c in a) and "No Mac tools" not in a)
+    task("AI: quit", "Please quit Calculator for me", lambda a: "Calculator" not in running())
+
+
+if "--brain" in sys.argv:
+    brain()
 print(f"{failed} failed")
 sys.exit(bool(failed))

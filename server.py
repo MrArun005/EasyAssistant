@@ -20,11 +20,14 @@ def tool(**fields):
     return register
 
 
-def run(*args, data=""):
+def run(*args, data="", timeout=90):
     if sys.platform != "darwin":
         raise RuntimeError("This action requires macOS.")
-    result = subprocess.run(args, input=data, capture_output=True,
-                            text=True, timeout=90)
+    try:
+        result = subprocess.run(args, input=data, capture_output=True,
+                                text=True, timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(f"{Path(args[0]).name} did not answer within {timeout} seconds.") from error
     if result.returncode:
         raise RuntimeError(result.stderr.strip()[:500] or "macOS command failed")
     return result.stdout.strip()
@@ -309,7 +312,7 @@ def recall(query):
 @tool()
 def shortcuts_list():
     """List available Apple Shortcuts."""
-    return run("/usr/bin/shortcuts", "list")
+    return run("/usr/bin/shortcuts", "list", timeout=20)
 
 
 @tool(name=150)

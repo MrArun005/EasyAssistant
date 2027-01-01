@@ -3,6 +3,7 @@ import json
 import os
 import plistlib
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -60,7 +61,8 @@ def disk_info(mount):
         raise ValueError("Mount changed")
     return {"mount":str(mount),"device":info.get("DeviceIdentifier",""),
             "uuid":info.get("VolumeUUID",""),"internal":info.get("Internal"),
-            "freeBytes":info.get("FreeSpace"),"sizeBytes":info.get("TotalSize")}
+            # diskutil reports 0 free on APFS volumes, so ask the file system.
+            "freeBytes":shutil.disk_usage(mount).free,"sizeBytes":info.get("TotalSize")}
 
 
 def tile(visible, side):
@@ -303,7 +305,12 @@ end run''',setting,state).lower()
     @tool()
     def printers():
         """Show configured printer queues and current default."""
-        return run("/usr/bin/lpstat","-p","-d")[:4000]
+        try:
+            return run("/usr/bin/lpstat","-p","-d")[:4000]
+        except RuntimeError as error:
+            if "No destinations" in str(error):
+                return "No printers are set up on this Mac."
+            raise
 
     @tool(queue=120)
     def printer_default(queue):

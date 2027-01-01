@@ -331,6 +331,7 @@ def plan(question, steps):
     checked = nudged = pushed = False
     asking = only_asks(question)
     known, looked, repeats = {}, {}, 0
+    labels, pressed = {}, set()
     pending = None
     inspected = False
     unsure = False
@@ -358,6 +359,9 @@ def plan(question, steps):
             else:
                 server.validate(step.get("tool"), step.get("arguments", {}))
                 step = dict(step, arguments=repair(step["tool"], step.get("arguments", {}), known))
+                if asking and step["tool"] in ("preferences", "dock_preference"):
+                    # "Is dark mode on?" can only mean reading it.
+                    step["arguments"]["value" if step["tool"] == "preferences" else "state"] = "get"
                 if asking and not execution.is_read(step["tool"], step["arguments"], server.READ_ONLY):
                     raise ValueError("The user only asked a question, so nothing may be changed. Answer it.")
                 if state:
@@ -420,6 +424,16 @@ def plan(question, steps):
             record(messages, step, {"error": "You already did this, so it was not repeated. Do the next part or give the final answer."})
             continue
         changing = not execution.is_read(name, args, server.READ_ONLY)
+        if name == "ax_press":
+            # Each scan gives a button a new ref, so recognise it by its label.
+            label = labels.get(args["ref"])
+            if label and label in pressed and not re.search(r"\b(?:twice|times|again|double)\b", question, re.I):
+                failures += 1
+                if failures > 3:
+                    return conclude(wrap_up(question, messages, steps), steps, state, unsure)
+                record(messages, step, {"error": "You already pressed this and it was not pressed again. Use what the last ax_find shows to answer."})
+                continue
+            pressed.add(label)
         if not changing:
             looked[name] = looked.get(name, 0) + 1
         if not changing and (reads.get(key) == len(changes) or looked[name] > 4):
@@ -449,6 +463,7 @@ def plan(question, steps):
             changes.discard(key)
             result = {"error": str(exc)[:300], "hint": "Nothing was done. Look up exact names or explain the failure."}
         if name == "ax_find" and "matches" in result:
+            labels.update({m["ref"]: (args["bundle"], m.get("role"), m.get("name")) for m in result["matches"] if m.get("ref")})
             if pending and not result["matches"]:
                 return "Press requested. The follow-up scan was empty. The outcome remains unverified."
             # A long page is normal, so carry on, but a partial scan is not proof the press worked.
@@ -465,7 +480,7 @@ def plan(question, steps):
         record(messages, step, result)
         if changing and "error" not in result and screen.mode != "off":
             messages[2] = {"role": "user", "content": screen.update(question, after=True)}
-    raise RuntimeError("Step limit reached. Check the Mac before retrying.")
+    return conclude(wrap_up(question, messages, steps), steps, state, unsure)
 
 
 def main():

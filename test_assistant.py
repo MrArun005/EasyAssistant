@@ -114,9 +114,16 @@ class PlannerTests(TestCase):
         for text in ("Can you open Notes?", "What is my battery and turn off wifi", "Mute the sound", "Do a backup"):
             self.assertFalse(assistant.only_asks(text))
         script = iter([{"tool":"preferences","arguments":{"setting":"dark","value":"on"}}, DONE, DONE])
-        with patch.object(assistant, "model", lambda *a: next(script)), patch.object(server, "invoke") as call:
+        with patch.object(assistant, "model", lambda *a: next(script)), patch.object(server, "invoke", return_value="false") as call:
             assistant.plan("Is dark mode on?", [])
-        call.assert_not_called()
+        call.assert_called_once_with("preferences", {"setting":"dark","value":"get"})
+
+    def test_same_button_is_pressed_once(self):
+        find = {"tool":"ax_find","arguments":{"bundle":"b.c","query":"Show"}}
+        page = lambda ref: {"matches":[{"ref":ref,"role":"AXButton","name":"Show"}]}
+        press = lambda ref: {"tool":"ax_press","arguments":{"ref":ref}}
+        self.ask([find, press("r1"), find, press("r2"), DONE, DONE], [page("r1"), {"status":"requested"}, page("r2")])
+        self.assertEqual([c[0][0] for c in self.call.call_args_list], ["ax_find", "ax_press", "ax_find"])
 
     def test_endless_lookups_end_with_an_answer(self):
         looks = [{"tool":"files_search","arguments":{"query":str(i)}} for i in range(6)]

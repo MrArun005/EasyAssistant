@@ -80,6 +80,9 @@ def relevant(question, topics, offered=None):
     if re.search(r"folder|\.md|\.txt", question, re.I) and not re.search("window", question, re.I):
         # "Move" here is about files, not windows.
         names = [n for n in names if "window" not in n and n != "displays"]
+    if re.search(r"\btabs?\b", question, re.I) and not re.search(r"button|field|press|click|fill|type", question, re.I):
+        # A browser tab has its own tools.
+        names = [n for n in names if not n.startswith("ax_")]
     return list(dict.fromkeys(names))[:14]
 
 

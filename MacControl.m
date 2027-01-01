@@ -12,13 +12,14 @@ static void fail(NSString *why) {
     exit(1);
 }
 static BOOL eq(NSString *a, NSString *b) { return [a isEqualToString:b]; }
-static BOOL waitFor(BOOL (^test)(void)) {
-    for (int i=0; i<40; i++) {
+static BOOL waitUpTo(int seconds, BOOL (^test)(void)) {
+    for (int i=0; i<seconds*10; i++) {
         if (test()) return YES;
         [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
     }
     return test();
 }
+static BOOL waitFor(BOOL (^test)(void)) { return waitUpTo(4,test); }
 static NSDictionary *verified(BOOL ok, id actual) {
     return @{@"verified": @(ok), @"observed":actual};
 }
@@ -220,7 +221,8 @@ static id dispatchRequest(NSDictionary *p) {
         return @{@"accessibility":@(AXIsProcessTrusted()),@"screenCapture":@(CGPreflightScreenCaptureAccess())};
     if (eq(op,@"launch_check")) {
         NSString *expected = [p[@"path"] stringByResolvingSymlinksInPath];
-        BOOL running = waitFor(^BOOL{
+        // Large apps can take much longer than a settings change. This returns as soon as it is ready.
+        BOOL running = waitUpTo(30,^BOOL{
             for (NSRunningApplication *candidate in [NSRunningApplication runningApplicationsWithBundleIdentifier:p[@"bundle"]]) {
                 if (candidate.finishedLaunching && !candidate.terminated &&
                     eq(candidate.bundleURL.path.stringByResolvingSymlinksInPath,expected)) return YES;

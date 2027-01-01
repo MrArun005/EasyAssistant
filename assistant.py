@@ -62,6 +62,15 @@ def select(question):
     return names
 
 
+def needs_check(question, steps):
+    """A second look costs a model turn. Skip it once a single-part request has used a tool."""
+    asks = question.rstrip().endswith("?") or re.match(
+        r"(?:what|who|when|where|which|why|how|is|are|do|does|did|list|show|read|tell|summari[sz]e|find|check)\b", question.strip(), re.I)
+    if not steps or not (changed(steps) or asks):
+        return True
+    return bool(re.search(r"[,;&\n]|\b(?:and|then|also|after|plus|both|all|every|each)\b", question, re.I))
+
+
 def changed(steps):
     return [name for name, _ in steps if name not in server.READ_ONLY]
 
@@ -103,7 +112,9 @@ def model(messages, offered=None):
     """Return one step, either {"tool", "arguments"} or {"answer"}."""
     tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
                                                "parameters": t["inputSchema"]}}
-             for t in server.catalog() if t["name"] not in HIDDEN and (offered is None or t["name"] in offered)]
+             # Everyday tools first and in a fixed order, so Ollama can reuse that part between requests.
+             for t in sorted(server.catalog(), key=lambda t: (t["name"] not in CORE, t["name"]))
+             if t["name"] not in HIDDEN and (offered is None or t["name"] in offered)]
     message = chat(messages, tools=tools)
     if message.get("tool_calls"):
         call = message["tool_calls"][0]["function"]
@@ -284,7 +295,7 @@ def plan(question, steps):
         if "answer" in step:
             if pending:
                 return "Press requested. The result remains unverified."
-            if not checked:
+            if not checked and needs_check(question, steps):
                 # Small models often stop halfway or describe a call they never made.
                 checked = True
                 if not steps:

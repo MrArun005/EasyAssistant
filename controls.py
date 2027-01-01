@@ -124,7 +124,7 @@ def register(tool, run, tools):
 
     @tool(direction=6,device=10,name=200)
     def audio_route(direction,device,name):
-        """Switch default input or output using device ID and exact name from audio_devices."""
+        """Choose which speaker plays sound or which microphone is used. Needs device and name from audio_devices."""
         choice(direction,("input","output"))
         return native("audio_route",direction=direction,device=positive(device),name=name)
 

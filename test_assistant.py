@@ -22,7 +22,7 @@ class PlannerTests(TestCase):
             self.seen.append(json.loads(json.dumps(messages)))
             return next(script)
         with patch.object(assistant, "model", model), patch.object(server, "invoke", side_effect=results) as self.call:
-            return assistant.plan("go", [] if done is None else done)
+            return assistant.plan("go and finish", [] if done is None else done)
 
     def test_finishes_second_half(self):
         log = []
@@ -122,6 +122,21 @@ class ToolTests(TestCase):
     def test_every_tool_can_be_offered(self):
         known = set(assistant.CORE).union(*(t.split() for t in assistant.TOPICS.values()))
         self.assertEqual(known, set(server.TOOLS)-assistant.HIDDEN)
+
+    def test_check_only_when_useful(self):
+        used = [("health", {})]
+        self.assertTrue(assistant.needs_check("open Notes", []))
+        self.assertTrue(assistant.needs_check("mute and open Notes", used))
+        # Looking something up is not the same as doing what was asked.
+        self.assertTrue(assistant.needs_check("Play sound through the Desk Speaker", [("audio_devices", {})]))
+        self.assertFalse(assistant.needs_check("how much battery is left?", used))
+
+    def test_everyday_tools_keep_their_place(self):
+        with patch.object(assistant, "chat", return_value={"content":"ok"}) as chat:
+            for text in ("open Notes", "turn off wifi"):
+                assistant.model([], assistant.select(text))
+        first, second = [[t["function"]["name"] for t in c.kwargs["tools"]] for c in chat.call_args_list]
+        self.assertEqual(first, second[:len(first)])
 
     def test_selection(self):
         self.assertIn("wifi_power", assistant.select("turn off Wi-Fi"))

@@ -32,7 +32,7 @@ List Core Audio input and output devices and defaults. Requires review.
 
 ### `audio_route(direction, device, name)`
 
-Switch default input or output using device ID and exact name from audio_devices. Requires review.
+Choose which speaker plays sound or which microphone is used. Needs device and name from audio_devices. Requires review.
 
 ### `ax_adjust(ref, direction)`
 

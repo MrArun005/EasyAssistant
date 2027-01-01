@@ -94,7 +94,7 @@ class Integration(unittest.TestCase):
         import assistant
         step = {"tool":"apps_open","arguments":{"app":"Calculator"}}
         with patch.object(server,"invoke",return_value="ok") as call:
-            with patch.object(assistant,"model",side_effect=[step,step]):
+            with patch.object(assistant,"model",side_effect=[step]*5):
                 with self.assertRaises(ValueError):
                     assistant.plan("open calculator", [])
             call.assert_called_once()

@@ -1,5 +1,5 @@
 // Plans one step with the language model built into macOS 26 and later. Nothing leaves this Mac.
-// Input on stdin: {"instructions", "prompt", "tools": [{"name", "fields"}]} or {"names": [...]} or {"status": true}.
+// Reads one JSON object per line: {"status": true}, a preview with "names", or a conversation with "tools".
 import Foundation
 #if canImport(FoundationModels)
 import FoundationModels
@@ -28,52 +28,74 @@ func unavailable(_ model: SystemLanguageModel) -> String? {
     }
 }
 
-@available(macOS 26.0, *)
-func object(_ name: String, _ fields: [DynamicGenerationSchema.Property]) throws -> GenerationSchema {
-    try GenerationSchema(root: DynamicGenerationSchema(name: name, properties: fields), dependencies: [])
+func say(_ value: [String: Any]) {
+    let data = (try? JSONSerialization.data(withJSONObject: value)) ?? Data("{}".utf8)
+    FileHandle.standardOutput.write(data + Data("\n".utf8))
+}
+
+func hear() -> [String: Any]? {
+    guard let line = readLine() else { return nil }
+    return (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any]
+}
+
+/// Passes one call at a time to the assistant, which checks it, asks for approval and runs it.
+actor Bridge {
+    func run(_ name: String, _ arguments: String) -> String {
+        say(["call": ["name": name, "arguments": (try? JSONSerialization.jsonObject(with: Data(arguments.utf8))) ?? [:]]])
+        guard let reply = hear(), let result = reply["result"] as? String else { exit(0) }
+        return result
+    }
 }
 
 @available(macOS 26.0, *)
-func text(_ name: String, _ description: String? = nil) -> DynamicGenerationSchema.Property {
-    DynamicGenerationSchema.Property(name: name, description: description, schema: DynamicGenerationSchema(type: String.self))
+struct Remote: Tool {
+    typealias Arguments = GeneratedContent
+    let name: String
+    let description: String
+    let parameters: GenerationSchema
+    let bridge: Bridge
+    func call(arguments: GeneratedContent) async throws -> String {
+        await bridge.run(name, arguments.jsonString)
+    }
 }
 
 @available(macOS 26.0, *)
-func step(_ input: [String: Any], _ model: SystemLanguageModel) async throws -> [String: Any] {
+func plan(_ input: [String: Any], _ model: SystemLanguageModel) async throws -> [String: Any] {
+    let list = DynamicGenerationSchema(arrayOf: DynamicGenerationSchema(name: "ToolName", anyOf: input["names"] as? [String] ?? []),
+                                       minimumElements: 1, maximumElements: 12)
+    let root = DynamicGenerationSchema(name: "Plan", properties: [.init(name: "steps", schema: list)])
     let session = LanguageModelSession(model: model, instructions: input["instructions"] as? String ?? "")
-    func ask(_ prompt: String, _ schema: GenerationSchema, show: Bool = false) async throws -> [String: Any] {
-        let response = try await session.respond(to: prompt, schema: schema, includeSchemaInPrompt: show,
-            options: GenerationOptions(sampling: .greedy, maximumResponseTokens: 500))
-        return try JSONSerialization.jsonObject(with: Data(response.content.jsonString.utf8)) as? [String: Any] ?? [:]
+    let response = try await session.respond(to: input["prompt"] as? String ?? "",
+        schema: try GenerationSchema(root: root, dependencies: []), includeSchemaInPrompt: false,
+        options: GenerationOptions(sampling: .greedy, maximumResponseTokens: 300))
+    return ["content": try JSONSerialization.jsonObject(with: Data(response.content.jsonString.utf8))]
+}
+
+/// One conversation. Each line in is a prompt or a tool result, each line out is a call or an answer.
+@available(macOS 26.0, *)
+func converse(_ input: [String: Any], _ model: SystemLanguageModel) async throws {
+    let bridge = Bridge()
+    var tools: [any Tool] = []
+    for tool in input["tools"] as? [[String: Any]] ?? [] {
+        let name = tool["name"] as? String ?? ""
+        let fields = (tool["fields"] as? [[String: String]] ?? []).map {
+            DynamicGenerationSchema.Property(name: $0["name"] ?? "", description: $0["description"],
+                                             schema: DynamicGenerationSchema(type: String.self))
+        }
+        tools.append(Remote(name: name, description: tool["description"] as? String ?? "",
+            parameters: try GenerationSchema(root: DynamicGenerationSchema(name: name + "_arguments", properties: fields),
+                                             dependencies: []), bridge: bridge))
     }
-    let prompt = input["prompt"] as? String ?? ""
-    if let names = input["names"] as? [String] {
-        let list = DynamicGenerationSchema(arrayOf: DynamicGenerationSchema(name: "ToolName", anyOf: names),
-                                           minimumElements: 1, maximumElements: 12)
-        return ["content": try await ask(prompt, object("Plan", [.init(name: "steps", schema: list)]))]
+    let session = LanguageModelSession(model: model, tools: tools, instructions: input["instructions"] as? String ?? "")
+    while let prompt = hear()?["prompt"] as? String {
+        let response = try await session.respond(to: prompt,
+            options: GenerationOptions(sampling: .greedy, maximumResponseTokens: 600))
+        say(["answer": response.content])
     }
-    let tools = input["tools"] as? [[String: Any]] ?? []
-    let names = ["answer"] + tools.compactMap { $0["name"] as? String }
-    // Saying what is done and left first stops the model from repeating steps or finishing early.
-    let choice = try await ask(prompt, object("Step", [
-        text("done", "Parts of the request that the results already show done or answered, in a few words"),
-        text("left", "Parts still to do, or nothing"),
-        .init(name: "tool", description: "Next tool, or answer when nothing is left",
-              schema: DynamicGenerationSchema(name: "ToolName", anyOf: names))]))
-    let name = choice["tool"] as? String ?? "answer"
-    let fields = name == "answer" ? ["answer"]
-        : tools.first { $0["name"] as? String == name }?["fields"] as? [String] ?? []
-    var content: [String: Any] = [:]
-    if !fields.isEmpty {
-        content = try await ask(name == "answer" ? "Write the brief final answer for the user, with the facts found."
-                                : "Give the exact values for \(name).", object("Details", fields.map { text($0) }))
-    }
-    content["tool"] = name
-    return ["content": content]
 }
 #endif
 
-guard let input = (try? JSONSerialization.jsonObject(with: FileHandle.standardInput.readDataToEndOfFile())) as? [String: Any] else {
+guard let input = hear() else {
     finish(["error": "Invalid input"])
 }
 #if canImport(FoundationModels)
@@ -88,7 +110,11 @@ if #available(macOS 26.0, *) {
         finish(["ready": true, "context": size])
     }
     do {
-        finish(try await step(input, model))
+        if input["names"] != nil {
+            finish(try await plan(input, model))
+        }
+        try await converse(input, model)
+        exit(0)
     } catch {
         finish(["error": "Apple's model stopped: " + String(String(describing: error).prefix(300))])
     }

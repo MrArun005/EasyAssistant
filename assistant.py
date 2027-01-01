@@ -56,7 +56,9 @@ CORRECTABLE = set("""apps_open files_create files_move folder_create finder_reve
 ax_press ax_fill ax_toggle ax_adjust ax_select ax_menu ax_reveal settings_open shortcut_run""".split())
 
 
-STUCK = re.compile(r"can(?:no|')t|can’t|unable|not able|unavailable|not available|no (?:\w+ )?tool|don['’]t have|not supported", re.I)
+STUCK = re.compile(r"can(?:no|')t|can’t|unable|not able|unavailable|not available|no (?:\w+ )?tool|(?:don['’]t|do not|does not|doesn['’]t) (?:have|know)|no (?:information|record)|not supported", re.I)
+# An answer like "Zoom is still running" admits that part of the request is not done.
+UNDONE = re.compile(r"\b(?:still|not yet|remains?|contradicts?|next step|needs? to be|let me|I will|I'll)\b", re.I)
 
 
 def select(question):
@@ -133,7 +135,7 @@ def model(messages, offered=None):
     chosen = [t for t in sorted(server.catalog(), key=lambda t: (t["name"] not in CORE, t["name"]))
               if t["name"] not in HIDDEN and (offered is None or t["name"] in offered)]
     if built_in():
-        return apple.step(messages, chosen)
+        return apple.step(messages, [t for t in server.catalog() if t["name"] not in HIDDEN], TOPICS)
     tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
                                                "parameters": t["inputSchema"]}} for t in chosen]
     message = chat(messages, tools=tools)
@@ -276,7 +278,7 @@ def plan(question, steps):
     changes = set()
     reads = {}
     found = set()
-    checked = nudged = False
+    checked = nudged = pushed = False
     pending = None
     inspected = False
     unsure = False
@@ -316,10 +318,14 @@ def plan(question, steps):
         if "answer" in step:
             if pending:
                 return "Press requested. The result remains unverified."
-            if not checked and needs_check(question, steps):
+            unfinished = checked and not pushed and changed(steps) and UNDONE.search(step["answer"])
+            if unfinished or not checked and needs_check(question, steps):
                 # Small models often stop halfway or describe a call they never made.
                 checked = True
                 hint = ""
+                if unfinished:
+                    pushed = True
+                    hint = " Do not describe what is left. Call the tool that does it, unless I asked to leave it that way."
                 if not steps and STUCK.search(step["answer"]):
                     if offered is not None and not nudged:
                         # Try the tools it already has before sending the full list, which is slow to read.
@@ -339,8 +345,15 @@ def plan(question, steps):
         if pending and (name != "ax_find" or args["bundle"] != pending):
             raise ValueError("Press outcome unknown. Inspect the same application before continuing.")
         key = json.dumps([name, args], sort_keys=True)
-        if name in HIDDEN or key in changes:
-            raise ValueError("Stopped a repeated or disallowed action")
+        if name in HIDDEN:
+            raise ValueError("Stopped a disallowed action")
+        if key in changes:
+            # Never run the same change twice. Say so, and let the model move on.
+            failures += 1
+            if failures > 3:
+                raise ValueError("Stopped after repeating the same action")
+            record(messages, step, {"error": "You already did this, so it was not repeated. Do the next part or give the final answer."})
+            continue
         changing = not execution.is_read(name, args, server.READ_ONLY)
         if not changing and reads.get(key) == len(changes):
             failures += 1

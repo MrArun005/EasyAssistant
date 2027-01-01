@@ -100,6 +100,17 @@ class PlannerTests(TestCase):
         self.ask([DONE, DONE], [])
         self.assertIsNotNone(self.offered)
 
+    def test_admitting_unfinished_work_gets_one_more_turn(self):
+        still, log = {"answer":"a.md is still in the old place."}, []
+        self.assertEqual(self.ask([FOLDER, still, still, MOVE, DONE], [{"created":"Old"}, {"verified":True}], log), "Done")
+        self.assertEqual(assistant.changed(log), ["folder_create", "files_move"])
+        # It is asked only once more, so it cannot loop.
+        self.assertEqual(self.ask([FOLDER, still, still, still], [{"created":"Old"}]), still["answer"])
+
+    def test_phrases_for_giving_up_and_unfinished(self):
+        self.assertTrue(assistant.STUCK.search("I do not have access to any reports"))
+        self.assertFalse(assistant.UNDONE.search("The volume is 25 and dark mode is on."))
+
 
 class DirectTests(TestCase):
     APPS = [{"name":"Notes","id":"com.apple.Notes"}]
